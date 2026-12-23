@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- namespace 必须是 Mapper 接口的全限定名；select 的 id 对应接口方法名 -->
+<mapper namespace="com.unionbigdata.teaching.mapper.UserMapper">
+
+    <!-- 动态 SQL 示例：<where> 自动补 WHERE 并去掉开头多余的 and；<if> 按条件拼接 -->
+    <select id="findUserList" resultType="com.unionbigdata.teaching.entity.UserEntity">
+        select id, name, age, gender
+        from user
+        <where>
+            <if test="keyword != null and keyword != ''">
+                and name like concat('%', #{keyword}, '%')
+            </if>
+        </where>
+        order by id
+    </select>
+
+</mapper>

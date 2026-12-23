@@ -1,0 +1,59 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: agent
+  datasource:
+    # MySQL 8。账号有建库权限时，首次连接会自动创建 agent 库。
+    # 地址、库名、账号可用环境变量覆盖：MYSQL_HOST / MYSQL_PORT / MYSQL_DB / MYSQL_USER / MYSQL_PASSWORD
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:agent}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      # 启动时执行 classpath:schema.sql（幂等建表）。改为 never 可关闭自动建表，改为手动执行。
+      mode: always
+
+# MyBatis-Plus
+mybatis-plus:
+  # Mapper XML 与接口同目录，放在 src/main/java 下的 mapper/xml 包中
+  mapper-locations: classpath*:com/unionbigdata/teaching/mapper/xml/*.xml
+  global-config:
+    db-config:
+      # 主键策略：数据库自增
+      id-type: auto
+  configuration:
+    # 实体驼峰字段与数据库下划线列自动映射（MP 默认开启，显式声明便于理解）
+    map-underscore-to-camel-case: true
+    # 控制台打印 SQL，便于调试；上线前可去掉
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# OpenAPI 文档与 Knife4j 调试界面：http://localhost:8080/doc.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  group-configs:
+    - group: 'default'
+      paths-to-match: '/**'
+      packages-to-scan: com.unionbigdata.teaching
+
+# Knife4j 增强配置，不需要增强可不配
+knife4j:
+  enable: true
+  setting:
+    # 中文界面
+    language: zh_cn
+
+# Spring AI（依赖已预置，尚未装配）
+# spring-ai-openai / spring-ai-client-chat 是库而不是 starter，application.yml 中不会自动生效，
+# 需要在代码里用 OpenAiApi + OpenAiChatModel + ChatClient 手动装配
+# 模型地址与密钥只从环境变量读取，禁止写进代码或提交到仓库：
+#   MODEL_BASE_URL  兼容 OpenAI Chat Completions 协议的模型根地址
+#   MODEL_API_KEY   模型密钥
+#   MODEL_ID        模型标识
