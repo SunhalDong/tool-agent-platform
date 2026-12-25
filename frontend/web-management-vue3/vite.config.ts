@@ -23,11 +23,10 @@ export default defineConfig({
       interval: 300,
     },
     proxy: {
-      // 前端统一用 /api 前缀请求后端；转发到 8080 时去掉 /api 前缀
+      // 接口规范路径自带 /api 前缀（/api/v1、/api/v2、/api/v4 ...），原样转发到后端 8080
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
   },

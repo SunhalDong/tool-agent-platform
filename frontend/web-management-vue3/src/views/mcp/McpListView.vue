@@ -53,6 +53,12 @@ function formatTime(value: string | null | undefined): string {
   return value.replace('T', ' ').slice(0, 19)
 }
 
+function nowLocalString(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
 function transportLabel(type: TransportType): string {
   if (type === 'STREAMABLE_HTTP') return 'HTTP'
   if (type === 'SSE') return 'SSE'
@@ -148,24 +154,23 @@ async function onTest(row: McpServer) {
   testingId.value = row.id
   try {
     const result = await testMcpConnection(row.id)
-    row.healthStatus = result.ok ? 'ok' : 'fail'
+    row.healthStatus = 'ok'
     row.lastCheckedAt = result.checkedAt
-    if (result.ok) {
-      ElNotification({
-        type: 'success',
-        title: '连接成功',
-        message: `${result.message}（耗时 ${result.latencyMs} ms）`,
-      })
-    } else {
-      ElNotification({
-        type: 'error',
-        title: '连接失败',
-        message: result.message || '请检查连接配置',
-        duration: 7000,
-      })
-    }
+    ElNotification({
+      type: 'success',
+      title: '连接成功',
+      message: `${result.message}（耗时 ${result.latencyMs} ms）`,
+    })
   } catch (e) {
-    ElMessage.error(errMsg(e))
+    // 规范：连接失败返回业务码 1006，request 会抛出带 msg 的 Error
+    row.healthStatus = 'fail'
+    row.lastCheckedAt = nowLocalString()
+    ElNotification({
+      type: 'error',
+      title: '连接失败',
+      message: errMsg(e) || '请检查连接配置',
+      duration: 7000,
+    })
   } finally {
     testingId.value = null
   }

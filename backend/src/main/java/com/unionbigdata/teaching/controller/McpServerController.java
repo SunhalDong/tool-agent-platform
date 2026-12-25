@@ -29,12 +29,14 @@ import java.util.List;
 /**
  * MCP 服务管理接口（任务 3.1 / 3.2 / 3.3）。
  * <p>
+ * 路径按团队《接口规范》统一为 {@code /api/v4/mcp-server/**}。
  * 统一返回 {@link Result}，HTTP 状态码固定 200，成败看 code。
+ * 业务错误码按规范：400 参数错误、404 资源不存在、409 资源冲突、1006 MCP Server 连接失败等。
  * 当前项目尚未接入登录模块，新增/更新时用请求头 X-User-Id 标识操作人，缺省为 1（演示用户）。
  */
 @Tag(name = "MCP 服务管理")
 @RestController
-@RequestMapping("/mcp-server")
+@RequestMapping("/api/v4/mcp-server")
 public class McpServerController {
 
     private final IMcpServerService mcpServerService;
@@ -96,32 +98,32 @@ public class McpServerController {
         return Result.ok(mcpServerService.publishMcpServer(id));
     }
 
-    @Operation(summary = "测试连接", description = "尝试连接并调用 tools/list；结果在 content.ok，失败也返回 code=200")
+    @Operation(summary = "测试连接", description = "尝试连接并调用 tools/list；成功返回 MCP 工具数量与耗时，失败返回业务码 1006（MCP Server 连接失败）")
     @PostMapping("/{id}/test")
     public Result<McpTestResultVO> testConnection(@PathVariable Long id) {
         return Result.ok(mcpServerService.testConnection(id));
     }
 
-    @Operation(summary = "获取并同步工具清单", description = "调用 MCP 服务 tools/list，写入 tool 表并返回最新工具列表")
-    @PostMapping("/{id}/sync-tools")
+    @Operation(summary = "获取并同步工具清单", description = "规范接口：GET。调用 MCP 服务 tools/list，写入 tool 表并返回最新工具列表；连接失败返回 1006")
+    @GetMapping("/{id}/tool/sync")
     public Result<List<ToolVO>> syncTools(@PathVariable Long id) {
         return Result.ok(mcpServerService.syncTools(id));
     }
 
-    @Operation(summary = "查询某 MCP 服务的工具列表", description = "读取已入库的 tool 记录")
-    @GetMapping("/{id}/tools")
+    @Operation(summary = "查询某 MCP 服务的工具列表（扩展）", description = "读取已入库的 tool 记录，供前端抽屉/编辑页展示；规范外补充接口")
+    @GetMapping("/{id}/tool")
     public Result<List<ToolVO>> listTools(@PathVariable Long id) {
         return Result.ok(mcpServerService.listTools(id));
     }
 
-    @Operation(summary = "查询全部标签", description = "用于筛选下拉和新建表单的标签候选项")
-    @GetMapping("/tags")
+    @Operation(summary = "查询全部标签（扩展）", description = "用于筛选下拉和新建表单的标签候选项；规范外补充接口")
+    @GetMapping("/tag")
     public Result<List<TagVO>> listTags() {
         return Result.ok(mcpServerService.listTags());
     }
 
-    @Operation(summary = "查询可挂载的 MCP 服务选项", description = "供 Agent 编排页使用：启用中的服务 + 其启用中的工具")
-    @GetMapping("/options")
+    @Operation(summary = "选择 MCP 服务", description = "规范接口 /option。供 Agent 编排页使用：启用中的服务 + 其启用中的工具")
+    @GetMapping("/option")
     public Result<List<McpServerOptionVO>> options() {
         return Result.ok(mcpServerService.listOptions());
     }

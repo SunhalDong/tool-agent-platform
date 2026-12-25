@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
+import com.unionbigdata.teaching.common.ErrorCodes;
 import com.unionbigdata.teaching.entity.AgentMcpEntity;
 import com.unionbigdata.teaching.entity.AgentToolEntity;
 import com.unionbigdata.teaching.entity.EntityTagEntity;
@@ -205,7 +206,8 @@ public class McpServerServiceImpl implements IMcpServerService {
         Long ownerId = userId == null ? 1L : userId;
         Integer userCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_user WHERE id = ?", Integer.class, ownerId);
         if (userCount == null || userCount == 0) {
-            throw new BusinessException("当前用户不存在（sys_user.id=" + ownerId + "），请先初始化用户数据");
+            throw new BusinessException(ErrorCodes.UNAUTHORIZED,
+                    "当前用户不存在（sys_user.id=" + ownerId + "），请先初始化用户数据");
         }
         McpServerEntity entity = new McpServerEntity();
         entity.setUserId(ownerId);
@@ -272,7 +274,7 @@ public class McpServerServiceImpl implements IMcpServerService {
     @Override
     public void updateStatus(Long id, Integer status) {
         if (status == null || (status != 0 && status != 1)) {
-            throw new BusinessException("状态只能为 0（禁用）或 1（启用）");
+            throw new BusinessException(ErrorCodes.BAD_REQUEST, "状态只能为 0（禁用）或 1（启用）");
         }
         McpServerEntity entity = requireExist(id);
         entity.setStatus(status);
@@ -287,7 +289,7 @@ public class McpServerServiceImpl implements IMcpServerService {
                 .eq(ToolEntity::getMcpServerId, id)
                 .eq(ToolEntity::getStatus, 1));
         if (toolCount == null || toolCount == 0) {
-            throw new BusinessException("请先获取工具清单（同步工具）后再发布");
+            throw new BusinessException(ErrorCodes.CONFLICT, "请先获取工具清单（同步工具）后再发布");
         }
         String nextVersion = nextVersion(entity.getPublishedVersion());
         entity.setPublishedVersion(nextVersion);
@@ -321,26 +323,32 @@ public class McpServerServiceImpl implements IMcpServerService {
         McpServerEntity server = requireExist(id);
         long start = System.currentTimeMillis();
         LocalDateTime now = LocalDateTime.now();
-        McpTestResultVO result = new McpTestResultVO();
         try {
             List<McpToolDescriptor> tools = mcpClientService.listTools(server);
             server.setHealthStatus("ok");
             server.setLastCheckedAt(now);
             mcpServerMapper.updateById(server);
+            McpTestResultVO result = new McpTestResultVO();
             result.setOk(true);
             result.setToolCount(tools.size());
             result.setMessage("连接成功，发现 " + tools.size() + " 个工具");
+            result.setLatencyMs(System.currentTimeMillis() - start);
+            result.setCheckedAt(now);
+            return result;
+        } catch (BusinessException e) {
+            log.warn("测试 MCP 连接失败，serverId={} : {}", id, e.getMessage());
+            server.setHealthStatus("fail");
+            server.setLastCheckedAt(now);
+            mcpServerMapper.updateById(server);
+            throw e;
         } catch (Exception e) {
             log.warn("测试 MCP 连接失败，serverId={} : {}", id, e.getMessage());
             server.setHealthStatus("fail");
             server.setLastCheckedAt(now);
             mcpServerMapper.updateById(server);
-            result.setOk(false);
-            result.setMessage(e.getMessage() == null ? "连接失败" : e.getMessage());
+            throw new BusinessException(ErrorCodes.MCP_SERVER_CONNECT_FAILED,
+                    "连接 MCP 服务失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
         }
-        result.setLatencyMs(System.currentTimeMillis() - start);
-        result.setCheckedAt(now);
-        return result;
     }
 
     @Override
@@ -349,11 +357,16 @@ public class McpServerServiceImpl implements IMcpServerService {
         List<McpToolDescriptor> remoteTools;
         try {
             remoteTools = mcpClientService.listTools(server);
+        } catch (BusinessException e) {
+            server.setHealthStatus("fail");
+            server.setLastCheckedAt(LocalDateTime.now());
+            mcpServerMapper.updateById(server);
+            throw e;
         } catch (Exception e) {
             server.setHealthStatus("fail");
             server.setLastCheckedAt(LocalDateTime.now());
             mcpServerMapper.updateById(server);
-            throw e instanceof BusinessException be ? be : new BusinessException("获取工具清单失败：" + e.getMessage());
+            throw new BusinessException(ErrorCodes.MCP_SERVER_CONNECT_FAILED, "获取工具清单失败：" + e.getMessage());
         }
 
         // 远端工具按 tool_code 去重（同名取第一个）
@@ -422,15 +435,15 @@ public class McpServerServiceImpl implements IMcpServerService {
     /** 把保存入参校验、规范化后写入 entity（跨字段规则都在这里）。 */
     private void applySave(McpServerEntity entity, McpServerSaveVO vo) {
         if (vo == null) {
-            throw new BusinessException("请求参数不能为空");
+            throw new BusinessException(ErrorCodes.BAD_REQUEST, "请求参数不能为空");
         }
         String name = vo.getName() == null ? "" : vo.getName().trim();
         if (name.isEmpty()) {
-            throw new BusinessException("服务名称不能为空");
+            throw new BusinessException(ErrorCodes.BAD_REQUEST, "服务名称不能为空");
         }
         String transport = vo.getTransportType() == null ? "" : vo.getTransportType().trim().toUpperCase(Locale.ROOT);
         if (!TRANSPORTS.contains(transport)) {
-            throw new BusinessException("传输方式只能是 STDIO、STREAMABLE_HTTP 或 SSE");
+            throw new BusinessException(ErrorCodes.BAD_REQUEST, "传输方式只能是 STDIO、STREAMABLE_HTTP 或 SSE");
         }
 
         entity.setName(name);
@@ -438,7 +451,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         entity.setTransportType(transport);
         if (vo.getTimeoutSeconds() != null) {
             if (vo.getTimeoutSeconds() < 1 || vo.getTimeoutSeconds() > 600) {
-                throw new BusinessException("超时时间需在 1~600 秒之间");
+                throw new BusinessException(ErrorCodes.BAD_REQUEST, "超时时间需在 1~600 秒之间");
             }
             entity.setTimeoutSeconds(vo.getTimeoutSeconds());
         } else if (entity.getTimeoutSeconds() == null) {
@@ -446,7 +459,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         }
         if (vo.getStatus() != null) {
             if (vo.getStatus() != 0 && vo.getStatus() != 1) {
-                throw new BusinessException("状态只能为 0（禁用）或 1（启用）");
+                throw new BusinessException(ErrorCodes.BAD_REQUEST, "状态只能为 0（禁用）或 1（启用）");
             }
             entity.setStatus(vo.getStatus());
         } else if (entity.getStatus() == null) {
@@ -456,7 +469,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         if ("STDIO".equals(transport)) {
             String command = trimToNull(vo.getCommand());
             if (command == null) {
-                throw new BusinessException("STDIO 传输方式需要填写启动命令 command");
+                throw new BusinessException(ErrorCodes.BAD_REQUEST, "STDIO 传输方式需要填写启动命令 command");
             }
             entity.setCommand(command);
             entity.setUrl(null);
@@ -475,7 +488,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         } else {
             String url = trimToNull(vo.getUrl());
             if (url == null) {
-                throw new BusinessException("STREAMABLE_HTTP / SSE 传输方式需要填写服务地址 url");
+                throw new BusinessException(ErrorCodes.BAD_REQUEST, "STREAMABLE_HTTP / SSE 传输方式需要填写服务地址 url");
             }
             validateUrl(url);
             entity.setUrl(url);
@@ -496,7 +509,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
-            throw new BusinessException("服务地址不合法：" + url + "（" + e.getMessage() + "）");
+            throw new BusinessException(ErrorCodes.BAD_REQUEST, "服务地址不合法：" + url + "（" + e.getMessage() + "）");
         }
     }
 
@@ -506,7 +519,7 @@ public class McpServerServiceImpl implements IMcpServerService {
                 .eq(McpServerEntity::getName, name)
                 .ne(excludeId != null, McpServerEntity::getId, excludeId));
         if (count != null && count > 0) {
-            throw new BusinessException("服务名称已存在：" + name);
+            throw new BusinessException(ErrorCodes.CONFLICT, "服务名称已存在：" + name);
         }
     }
 
@@ -521,12 +534,12 @@ public class McpServerServiceImpl implements IMcpServerService {
             }
             String name = tag.trim();
             if (name.length() > MAX_TAG_LENGTH) {
-                throw new BusinessException("单个标签不能超过 " + MAX_TAG_LENGTH + " 个字符");
+                throw new BusinessException(ErrorCodes.BAD_REQUEST, "单个标签不能超过 " + MAX_TAG_LENGTH + " 个字符");
             }
             result.add(name);
         }
         if (result.size() > MAX_TAGS) {
-            throw new BusinessException("标签最多 " + MAX_TAGS + " 个");
+            throw new BusinessException(ErrorCodes.BAD_REQUEST, "标签最多 " + MAX_TAGS + " 个");
         }
         return new ArrayList<>(result);
     }
@@ -590,7 +603,7 @@ public class McpServerServiceImpl implements IMcpServerService {
     private McpServerEntity requireExist(Long id) {
         McpServerEntity entity = id == null ? null : mcpServerMapper.selectById(id);
         if (entity == null || (entity.getStatus() != null && entity.getStatus() == 2)) {
-            throw new BusinessException("MCP 服务不存在或已归档，id=" + id);
+            throw new BusinessException(ErrorCodes.NOT_FOUND, "MCP 服务不存在或已归档，id=" + id);
         }
         return entity;
     }
@@ -678,7 +691,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (Exception e) {
-            throw new BusinessException(fieldLabel + " 不是合法的 JSON");
+            throw new BusinessException(ErrorCodes.BAD_REQUEST, fieldLabel + " 不是合法的 JSON");
         }
     }
 

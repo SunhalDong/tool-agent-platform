@@ -124,6 +124,12 @@ function formatTime(value: string | null | undefined): string {
   return value.replace('T', ' ').slice(0, 19)
 }
 
+function nowLocalString(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
 function healthLabel(health: string | null): string {
   if (health === 'ok') return '连接正常'
   if (health === 'fail') return '连接异常'
@@ -311,25 +317,26 @@ async function onTest() {
   try {
     const result = await testMcpConnection(id.value)
     if (detail.value) {
-      detail.value.healthStatus = result.ok ? 'ok' : 'fail'
+      detail.value.healthStatus = 'ok'
       detail.value.lastCheckedAt = result.checkedAt
     }
-    if (result.ok) {
-      ElNotification({
-        type: 'success',
-        title: '连接成功',
-        message: `${result.message}（耗时 ${result.latencyMs} ms），可在列表页「同步工具」将工具写入工具表`,
-      })
-    } else {
-      ElNotification({
-        type: 'error',
-        title: '连接失败',
-        message: result.message || '请检查连接配置',
-        duration: 7000,
-      })
-    }
+    ElNotification({
+      type: 'success',
+      title: '连接成功',
+      message: `${result.message}（耗时 ${result.latencyMs} ms），可点击下方「获取工具清单」将工具写入工具表`,
+    })
   } catch (e) {
-    ElMessage.error(errMsg(e))
+    // 规范：连接失败返回业务码 1006，request 会抛出带 msg 的 Error
+    if (detail.value) {
+      detail.value.healthStatus = 'fail'
+      detail.value.lastCheckedAt = nowLocalString()
+    }
+    ElNotification({
+      type: 'error',
+      title: '连接失败',
+      message: errMsg(e) || '请检查连接配置',
+      duration: 7000,
+    })
   } finally {
     testing.value = false
   }

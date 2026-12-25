@@ -52,7 +52,10 @@ public interface IMcpServerService {
      */
     String publishMcpServer(Long id);
 
-    /** 测试连接：尝试连接并拉取工具清单，更新 health_status / last_checked_at，不抛业务异常。 */
+    /**
+     * 测试连接：尝试连接并拉取工具清单，更新 health_status / last_checked_at。
+     * 成功时返回结果；失败时同样把 health_status 记为 fail，并抛 BusinessException（1006 MCP Server 连接失败 / 400 配置错误）。
+     */
     McpTestResultVO testConnection(Long id);
 
     /** 同步工具清单：调用 MCP 服务 tools/list，把工具写入 tool 表并返回最新清单。 */

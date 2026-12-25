@@ -93,56 +93,56 @@ export interface McpServerOption {
 /** 分页查询 MCP 服务（关键字 / 标签 / 状态） */
 export function pageMcpServers(query: McpServerQuery) {
   return request<PageResult<McpServer>>({
-    url: '/mcp-server/page',
+    url: '/api/v4/mcp-server/page',
     method: 'GET',
     params: query,
   })
 }
 
 export function getMcpServer(id: number) {
-  return request<McpServer>({ url: `/mcp-server/${id}`, method: 'GET' })
+  return request<McpServer>({ url: `/api/v4/mcp-server/${id}`, method: 'GET' })
 }
 
 export function createMcpServer(data: McpServerSave) {
-  return request<number>({ url: '/mcp-server', method: 'POST', data })
+  return request<number>({ url: '/api/v4/mcp-server', method: 'POST', data })
 }
 
 export function updateMcpServer(id: number, data: McpServerSave) {
-  return request<void>({ url: `/mcp-server/${id}`, method: 'PUT', data })
+  return request<void>({ url: `/api/v4/mcp-server/${id}`, method: 'PUT', data })
 }
 
 export function deleteMcpServer(id: number) {
-  return request<void>({ url: `/mcp-server/${id}`, method: 'DELETE' })
+  return request<void>({ url: `/api/v4/mcp-server/${id}`, method: 'DELETE' })
 }
 
 export function updateMcpServerStatus(id: number, status: number) {
-  return request<void>({ url: `/mcp-server/${id}/status`, method: 'PUT', params: { status } })
+  return request<void>({ url: `/api/v4/mcp-server/${id}/status`, method: 'PUT', params: { status } })
 }
 
 /** 发布 MCP 服务版本：返回新版本号（需先获取工具清单） */
 export function publishMcpServer(id: number) {
-  return request<string>({ url: `/mcp-server/${id}/publish`, method: 'POST' })
+  return request<string>({ url: `/api/v4/mcp-server/${id}/publish`, method: 'POST' })
 }
 
-/** 测试连接：返回结果对象（ok=false 也不会抛错） */
+/** 测试连接：成功返回结果对象；失败抛错（业务码 1006，错误信息为 msg） */
 export function testMcpConnection(id: number) {
-  return request<TestResult>({ url: `/mcp-server/${id}/test`, method: 'POST' })
+  return request<TestResult>({ url: `/api/v4/mcp-server/${id}/test`, method: 'POST' })
 }
 
-/** 调用 MCP 服务的 tools/list，把工具写入 tool 表并返回最新清单 */
+/** 获取并同步工具清单（规范接口：GET /{id}/tool/sync）：调用 tools/list，写入 tool 表并返回最新清单 */
 export function syncMcpTools(id: number) {
-  return request<ToolItem[]>({ url: `/mcp-server/${id}/sync-tools`, method: 'POST', timeout: 120_000 })
+  return request<ToolItem[]>({ url: `/api/v4/mcp-server/${id}/tool/sync`, method: 'GET', timeout: 120_000 })
 }
 
 export function listMcpTools(id: number) {
-  return request<ToolItem[]>({ url: `/mcp-server/${id}/tools`, method: 'GET' })
+  return request<ToolItem[]>({ url: `/api/v4/mcp-server/${id}/tool`, method: 'GET' })
 }
 
 export function listMcpTags() {
-  return request<TagItem[]>({ url: '/mcp-server/tags', method: 'GET' })
+  return request<TagItem[]>({ url: '/api/v4/mcp-server/tag', method: 'GET' })
 }
 
 /** 供 Agent 编排页挂载使用：启用中的服务 + 启用中的工具 */
 export function listMcpOptions() {
-  return request<McpServerOption[]>({ url: '/mcp-server/options', method: 'GET' })
+  return request<McpServerOption[]>({ url: '/api/v4/mcp-server/option', method: 'GET' })
 }

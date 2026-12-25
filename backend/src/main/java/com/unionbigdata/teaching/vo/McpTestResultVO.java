@@ -5,7 +5,10 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** 测试连接结果。即使失败也返回 code=200，用 content.ok 区分。 */
+/**
+ * 测试连接成功时的结果。
+ * 失败时不返回该对象：按接口规范抛业务码 1006（MCP Server 连接失败）或 400（配置错误），同时数据库 health_status 记为 fail。
+ */
 @Data
 @Schema(description = "MCP 测试连接结果")
 public class McpTestResultVO {

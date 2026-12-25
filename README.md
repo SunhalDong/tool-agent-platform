@@ -66,7 +66,7 @@ agent/
 
 | 端 | 位置 |
 | --- | --- |
-| 后端接口 | `backend/src/main/java/com/unionbigdata/teaching/controller/McpServerController.java`（`/mcp-server/**`） |
+| 后端接口 | `backend/src/main/java/com/unionbigdata/teaching/controller/McpServerController.java`（`/api/v4/mcp-server/**`，按《接口规范》） |
 | 后端业务 | `service/IMcpServerService.java`、`service/impl/McpServerServiceImpl.java` |
 | MCP 客户端 | `mcp/McpClientService.java`（基于 `spring-ai-mcp` / MCP Java SDK 0.17.0，支持 STDIO、STREAMABLE_HTTP、SSE） |
 | 实体 / Mapper | `entity/McpServerEntity.java`、`ToolEntity.java`、`TagEntity.java`、`EntityTagEntity.java` 等 |
@@ -78,9 +78,28 @@ agent/
 
 - **3.1 列表查询**：分页、关键字（名称/简介）、标签名、状态筛选；每行展示标签、工具数、连接状态、启用状态
 - **3.2 新建 / 编辑 / 删除 / 启停**：基础信息 + 传输方式对应连接配置（STDIO：命令/参数/环境变量；HTTP/SSE：地址）；标签最多 5 个；名称（同一用户下唯一）、URL、命令等校验。按 v3.1 约定，**删除 = 归档**：`status=2`、改名释放唯一键、解除 Agent 挂载与工具授权、停用工具，不物理删除服务行
-- **3.3 工具清单**：测试连接（`/mcp-server/{id}/test`）、调用 MCP 服务 `tools/list` 同步到 `tool` 表（`/mcp-server/{id}/sync-tools`）、列表/编辑页展示工具名/描述/参数 Schema。编辑页可「获取工具清单」并核对
-- **发布版本**：编辑页「发布版本」（`POST /mcp-server/{id}/publish`），要求已同步至少 1 个启用工具；版本号从 1.0.0 起每次补丁位 +1，写入 `published_version` / `published_at`，列表名称旁显示 `v1.0.0`
-- **5.4 配合**：`GET /mcp-server/options` 返回启用中的服务及其启用中的工具，供 Agent 编排页选择挂载
+- **3.3 工具清单**：测试连接（`POST /api/v4/mcp-server/{id}/test`）、调用 MCP 服务 `tools/list` 同步到 `tool` 表（**规范接口：`GET /api/v4/mcp-server/{id}/tool/sync`**）、列表/编辑页展示工具名/描述/参数 Schema。编辑页可「获取工具清单」并核对
+- **发布版本（扩展）**：编辑页「发布版本」（`POST /api/v4/mcp-server/{id}/publish`，规范表未列、原型有），要求已同步至少 1 个启用工具；版本号从 1.0.0 起每次补丁位 +1，写入 `published_version` / `published_at`，列表名称旁显示 `v1.0.0`
+- **5.4 配合**：`GET /api/v4/mcp-server/option` 返回启用中的服务及其启用中的工具，供 Agent 编排页选择挂载
+
+### 接口规范对齐（《接口规范.docx》）
+
+规范里的 MCP 接口与实现对照：
+
+| 功能 | 方法 + 路径 | 状态 |
+| --- | --- | --- |
+| 分页查询 | `GET /api/v4/mcp-server/page` | 一致（支持 keyword / tag / status） |
+| 详情 | `GET /api/v4/mcp-server/{id}` | 一致 |
+| 新建 | `POST /api/v4/mcp-server` | 一致 |
+| 编辑 | `PUT /api/v4/mcp-server/{id}` | 一致 |
+| 删除 | `DELETE /api/v4/mcp-server/{id}` | 一致（v3.1 语义 = 归档） |
+| 测试连接 | `POST /api/v4/mcp-server/{id}/test` | 一致；失败返回业务码 1006 |
+| 同步工具 | `GET /api/v4/mcp-server/{id}/tool/sync` | 一致（注意是 GET） |
+| 选择 MCP 服务 | `GET /api/v4/mcp-server/option` | 一致 |
+
+扩展接口（规范表未列，前端展示/原型需要）：`GET /{id}/tool`（已入库工具列表）、`GET /tag`（标签候选）、`PUT /{id}/status`（启停）、`POST /{id}/publish`（发布版本）。
+
+业务错误码按规范：`400` 参数错误（含 `@Valid` 校验失败、JSON/路径/查询参数错误）→ `404` 服务不存在或已归档 → `409` 名称冲突 / 未同步工具就发布 → `1006` MCP Server 连接失败 → `500` 系统内部错误；演示用户不存在返回 `401`。错误码常量在 `common/ErrorCodes.java`，全局异常处理 `GlobalExceptionHandler` 已同步。
 
 ### 本地验证步骤
 
@@ -92,9 +111,10 @@ agent/
 4. 启动演示 MCP 服务（两种方式任选）：
    - STDIO：无需常驻，平台填启动命令 `node`，参数填 `tools/mcp-demo/server.js` 的**绝对路径**
    - Streamable HTTP：`node tools/mcp-demo/server.js --http --port 9000`，平台填 `http://127.0.0.1:9000/mcp`
-5. 在页面新建服务 → 测试连接 → 同步工具 → 查看工具清单；接口调试见 `backend/requests.http` 第 13~27 条
+5. 在页面新建服务 → 测试连接 → 获取工具清单 → 发布版本 → 查看工具清单；接口调试见 `backend/requests.http` 第 13~28 条
 
 > 说明：
 > - 数据库已对齐 **v3.1**（`agent_init_v3.1.sql`）：`mcp_server` 的 `(user_id, name)` 唯一；`status` 取 0 禁用 / 1 启用 / 2 已归档；`agent_mcp` 已移除 `enabled`；MCP 工具必须 `mcp_server_id` 非空，服务归档不删工具行。
 > - 项目尚未接入登录模块，请求头 `X-User-Id` 缺省为 `1`（对应 `sql/seed.sql` 里的演示用户）；
 > - 原型里的「已公开」筛选按 v3.1 语义由「启用/禁用」状态筛选替代（v3.1 明确 status 只表达启用/禁用/归档，不表达草稿/发布流）；发布结果用 `published_version` 展示。
+> - 前端 `src/api/http.ts` 的 baseURL 为同源空串，`src/api/mcp.ts` 直接写规范路径 `/api/v4/mcp-server/**`；开发环境由 `vite.config.ts` 把 `/api` 原样代理到 `http://localhost:8080`。

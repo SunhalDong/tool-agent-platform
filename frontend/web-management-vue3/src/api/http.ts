@@ -8,7 +8,9 @@ export interface ApiResult<T> {
 }
 
 const http = axios.create({
-  baseURL: '/api',
+  // 接口规范里的路径自带 /api 前缀（如 /api/v4/mcp-server/page），这里不再额外加前缀；
+  // 开发环境由 vite.config.ts 的 /api 代理转发到后端 8080。
+  baseURL: '',
   timeout: 60_000,
 })
 
