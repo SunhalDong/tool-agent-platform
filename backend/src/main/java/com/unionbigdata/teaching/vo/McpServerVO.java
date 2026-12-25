@@ -30,6 +30,10 @@ public class McpServerVO {
     private LocalDateTime publishedAt;
     private List<String> tags;
     private Long toolCount;
+    @Schema(description = "是否平台内置（user_id=1 的平台预置服务），所有人可见、只读、可被 Agent 挂载")
+    private Boolean builtin;
+    @Schema(description = "当前用户是否可编辑/删除/测试/同步：本人创建的服务为 true；平台内置仅平台账号为 true")
+    private Boolean editable;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

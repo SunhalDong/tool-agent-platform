@@ -58,12 +58,15 @@ DELETE {{host}}/user/1
 # 规范路径前缀：/api/v4/mcp-server
 # 错误码：200 成功；400 参数错误；404 不存在/已归档；409 冲突（重名、未同步工具就发布）；
 #         1006 MCP Server 连接失败；500 系统内部错误
+# 身份：X-User-Id 缺省 1=平台管理员（其下服务=平台内置）；2=演示用户小王（其下服务=用户 MCP）
+#       普通用户对平台内置只读（403），看/改别人的用户 MCP 也是 403；列表 scope：all/mine/builtin
 # 演示数据：先执行 sql/seed.sql（演示用户 id=1），再按需启动 tools/mcp-demo/server.js
 # 新建后把下面的 1 换成实际返回的 id
 # 标「扩展」的是规范表之外补充的接口（前端展示/原型需要）
 # =====================================================================
 
 ### 13 分页查询 MCP 服务列表  [规范] GET /api/v4/mcp-server/page
+# scope 可选：all（默认，平台内置+我的）/ mine（我的）/ builtin（平台内置）
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10
 
 ### 14 关键字搜索（名称 / 简介模糊匹配）
@@ -126,3 +129,45 @@ DELETE {{host}}/api/v4/mcp-server/1
 ### 28 发布 MCP 服务版本（扩展：原型有「发布版本」，规范表未列）
 # 需先同步工具；版本号 1.0.0 → 1.0.1，写入 published_version / published_at
 POST {{host}}/api/v4/mcp-server/1/publish
+
+# =====================================================================
+# 基础 MCP vs 用户 MCP：归属与权限示例（X-User-Id：1=管理员，2=小王）
+# =====================================================================
+
+### 29 小王(2) 只看「我的 MCP」（scope=mine）
+GET {{host}}/api/v4/mcp-server/page?scope=mine
+X-User-Id: 2
+
+### 30 小王(2) 只看「平台内置」（scope=builtin）
+GET {{host}}/api/v4/mcp-server/page?scope=builtin
+X-User-Id: 2
+
+### 31 小王(2) 查看平台内置服务详情（200；builtin=true, editable=false）
+GET {{host}}/api/v4/mcp-server/1
+X-User-Id: 2
+
+### 32 小王(2) 修改平台内置服务 → 403（平台内置对普通用户只读）
+PUT {{host}}/api/v4/mcp-server/1
+X-User-Id: 2
+Content-Type: application/json
+
+{"name":"会话查询服务","description":"试图修改平台内置","transportType":"STDIO","command":"node","args":["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],"timeoutSeconds":30,"status":1,"tags":["查询"]}
+
+### 33 小王(2) 新建自己的 MCP（归属 user_id=2；返回的 id 用于下面的示例）
+POST {{host}}/api/v4/mcp-server
+X-User-Id: 2
+Content-Type: application/json
+
+{"name":"小王的私有工具服务","description":"小王自己的 MCP 服务","transportType":"STDIO","command":"node","args":["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],"timeoutSeconds":30,"status":1,"tags":["个人"]}
+
+### 34 管理员(1) 查看小王(2) 的服务 → 403（把 11 换成上面新建返回的 id）
+GET {{host}}/api/v4/mcp-server/11
+X-User-Id: 1
+
+### 35 管理员(1) 的列表里看不到小王的私有 MCP（total 只含平台内置 + 自己的）
+GET {{host}}/api/v4/mcp-server/page?size=50
+X-User-Id: 1
+
+### 36 小王(2) 可用的挂载选项（平台内置 + 自己的）
+GET {{host}}/api/v4/mcp-server/option
+X-User-Id: 2

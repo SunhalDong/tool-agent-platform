@@ -29,6 +29,10 @@ export interface McpServer {
   publishedAt: string | null
   tags: string[]
   toolCount: number
+  /** 是否平台内置（user_id=1 的平台预置服务），所有用户可见、只读 */
+  builtin: boolean
+  /** 当前用户是否可编辑/删除/测试/同步；平台内置服务对普通用户为 false */
+  editable: boolean
   createdAt: string
   updatedAt: string
 }
@@ -52,6 +56,8 @@ export interface McpServerQuery {
   keyword?: string
   tag?: string
   status?: number
+  /** 可见范围：all=平台内置+我的（默认）、mine=我的、builtin=平台内置 */
+  scope?: 'all' | 'mine' | 'builtin'
 }
 
 export interface ToolItem {

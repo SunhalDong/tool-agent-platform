@@ -49,3 +49,29 @@ node tools\mcp-demo\server.js --http --port 9000
 | 服务地址 | `http://127.0.0.1:9000/mcp` |
 
 点「测试连接」「同步工具」即可。
+
+## 方式三：从 MCP 配置 JSON 导入（用户上传自己的 MCP）
+
+在前端「新建 MCP 服务」页点「**从 MCP JSON 导入**」，粘贴或选择
+`tools/mcp-demo/mcp-servers.example.json` 这类配置即可批量创建服务：
+
+```json
+{
+  "mcpServers": {
+    "我的查询服务": {
+      "command": "node",
+      "args": ["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],
+      "env": { "DEMO_MODE": "1" }
+    },
+    "我的知识库服务": {
+      "url": "http://127.0.0.1:9000/mcp",
+      "type": "streamableHttp"
+    }
+  }
+}
+```
+
+- 有 `url` → `STREAMABLE_HTTP`（`type` 含 `sse` 时为 `SSE`）
+- 只有 `command` → `STDIO`，可带 `args` / `env`
+- 可选 `description`、`tags`；不填标签默认 `["导入"]`
+- 导入后服务归属当前用户（我的 MCP）

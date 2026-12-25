@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElNotification, type FormInstance, type FormRules } from 'element-plus'
-import { ArrowLeft, Delete, Plus, Refresh } from '@element-plus/icons-vue'
+import { ArrowLeft, Delete, Plus, Refresh, Upload } from '@element-plus/icons-vue'
 import {
   createMcpServer,
   getMcpServer,
@@ -37,6 +37,11 @@ const syncingTools = ref(false)
 const publishing = ref(false)
 const toolsLoading = ref(false)
 const tools = ref<ToolItem[]>([])
+// 从 MCP 配置 JSON 导入（新建页）：粘贴 mcpServers 配置或选择 .json 文件
+const importDialogVisible = ref(false)
+const importText = ref('')
+const importing = ref(false)
+const importFileRef = ref<HTMLInputElement | null>(null)
 const formRef = ref<FormInstance>()
 const tagOptions = ref<TagItem[]>([])
 const detail = ref<McpServer | null>(null)
@@ -196,6 +201,11 @@ async function loadDetail() {
   loading.value = true
   try {
     const server = await getMcpServer(id.value)
+    if (!server.editable) {
+      ElMessage.warning('该 MCP 服务为平台内置服务，当前身份只读，不能编辑')
+      router.replace('/mcp')
+      return
+    }
     detail.value = server
     fillForm(server)
     formRef.value?.clearValidate()
@@ -259,6 +269,137 @@ async function onPublish() {
 
 function onTransportChange() {
   formRef.value?.clearValidate(['url', 'command'])
+}
+
+// ==================== 从 MCP 配置 JSON 导入（“用户上传自己的 MCP”轻量入口） ====================
+
+function openImportDialog() {
+  importText.value = ''
+  importDialogVisible.value = true
+}
+
+function triggerImportFile() {
+  importFileRef.value?.click()
+}
+
+async function onImportFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    importText.value = await file.text()
+    ElMessage.success(`已读取文件：${file.name}`)
+  } catch (e) {
+    ElMessage.error('读取文件失败：' + errMsg(e))
+  } finally {
+    input.value = ''
+  }
+}
+
+/** 把 MCP 配置（mcpServers 格式 / 单个服务对象 / 数组）解析成新建请求列表 */
+function parseMcpConfig(text: string): McpServerSave[] {
+  const raw: unknown = JSON.parse(text)
+  if (raw === null || typeof raw !== 'object') {
+    throw new Error('配置内容需为 JSON 对象')
+  }
+  const entries: Array<{ key?: string; value: Record<string, unknown> }> = []
+  const obj = raw as Record<string, unknown>
+  if (obj.mcpServers && typeof obj.mcpServers === 'object' && !Array.isArray(obj.mcpServers)) {
+    for (const [key, value] of Object.entries(obj.mcpServers as Record<string, unknown>)) {
+      if (value && typeof value === 'object') entries.push({ key, value: value as Record<string, unknown> })
+    }
+  } else if (Array.isArray(raw)) {
+    for (const value of raw) {
+      if (value && typeof value === 'object') entries.push({ value: value as Record<string, unknown> })
+    }
+  } else if (obj.command || obj.url) {
+    entries.push({ value: obj })
+  }
+  if (entries.length === 0) {
+    throw new Error('未找到可导入的 MCP 配置（需要 mcpServers，或包含 command / url 的对象）')
+  }
+
+  return entries.map(({ key, value }) => {
+    const name = String(value.name ?? key ?? '').trim()
+    if (!name) throw new Error('MCP 服务缺少名称')
+    const url = typeof value.url === 'string' ? value.url.trim() : ''
+    const typeRaw = String(value.type ?? value.transportType ?? value.transport ?? '').toLowerCase()
+    const command = typeof value.command === 'string' ? value.command.trim() : ''
+    if (!url && !command) throw new Error(`服务「${name}」缺少 command 或 url`)
+    if (url && !/^https?:\/\//i.test(url)) throw new Error(`服务「${name}」的 url 需以 http:// 或 https:// 开头`)
+
+    const transportType: TransportType = url
+      ? typeRaw.includes('sse')
+        ? 'SSE'
+        : 'STREAMABLE_HTTP'
+      : 'STDIO'
+    const args = Array.isArray(value.args) ? value.args.map((a) => String(a)) : []
+    const env: Record<string, string> = {}
+    if (value.env && typeof value.env === 'object' && !Array.isArray(value.env)) {
+      for (const [k, v] of Object.entries(value.env as Record<string, unknown>)) {
+        if (k.trim()) env[k.trim()] = v === null || v === undefined ? '' : String(v)
+      }
+    }
+    const tags = Array.isArray(value.tags)
+      ? value.tags.map((t) => String(t)).filter(Boolean).slice(0, 5)
+      : ['导入']
+
+    return {
+      name,
+      description:
+        typeof value.description === 'string' && value.description.trim()
+          ? value.description.trim()
+          : '从 MCP 配置 JSON 导入',
+      transportType,
+      url: url || null,
+      command: url ? null : command,
+      args: url ? null : args,
+      env: url ? null : Object.keys(env).length > 0 ? env : null,
+      timeoutSeconds: 30,
+      status: 1,
+      tags,
+    } satisfies McpServerSave
+  })
+}
+
+async function confirmImport() {
+  if (!importText.value.trim()) {
+    ElMessage.warning('请先粘贴 MCP 配置 JSON，或选择 .json 文件')
+    return
+  }
+  let payloads: McpServerSave[]
+  try {
+    payloads = parseMcpConfig(importText.value)
+  } catch (e) {
+    ElMessage.error('MCP 配置解析失败：' + errMsg(e))
+    return
+  }
+  importing.value = true
+  const createdIds: number[] = []
+  const failures: string[] = []
+  for (const payload of payloads) {
+    try {
+      createdIds.push(await createMcpServer(payload))
+    } catch (e) {
+      failures.push(`${payload.name}：${errMsg(e)}`)
+    }
+  }
+  importing.value = false
+  if (createdIds.length === 0) {
+    ElMessage.error(`导入失败：${failures.join('；')}`)
+    return
+  }
+  importDialogVisible.value = false
+  if (failures.length > 0) {
+    ElMessage.warning(`成功 ${createdIds.length} 个，失败 ${failures.length} 个：${failures.join('；')}`)
+  } else {
+    ElMessage.success(`成功导入 ${createdIds.length} 个 MCP 服务`)
+  }
+  if (createdIds.length === 1) {
+    await router.replace(`/mcp/${createdIds[0]}/edit`)
+  } else {
+    await router.push('/mcp')
+  }
 }
 
 function buildPayload(): McpServerSave {
@@ -384,6 +525,9 @@ onMounted(() => {
           <span class="meta-item">已入库工具：{{ detail.toolCount }} 个</span>
           <span class="meta-item">最近同步：{{ formatTime(detail.toolsSyncedAt) }}</span>
         </div>
+      </div>
+      <div v-if="!isEdit" class="header-actions">
+        <el-button :icon="Upload" @click="openImportDialog">从 MCP JSON 导入</el-button>
       </div>
     </div>
 
@@ -635,6 +779,42 @@ onMounted(() => {
         </el-button>
       </div>
     </el-form>
+
+    <!-- 从 MCP 配置 JSON 导入弹窗（新建页） -->
+    <el-dialog v-model="importDialogVisible" title="从 MCP 配置 JSON 导入" width="700px" destroy-on-close>
+      <div class="import-body">
+        <p class="import-desc">
+          支持粘贴 <span class="mono">mcpServers</span> 格式的配置，或选择本地
+          <span class="mono">.json</span> 文件：支持 <span class="mono">command / args / env</span>（STDIO）与
+          <span class="mono">url / type</span>（HTTP / SSE），可一次导入多个服务。导入后归属当前身份（我的 MCP）。
+        </p>
+        <el-input
+          v-model="importText"
+          type="textarea"
+          :rows="10"
+          class="mono"
+          resize="vertical"
+          placeholder='{"mcpServers":{"我的查询服务":{"command":"node","args":["E:/.../server.js"],"env":{"KEY":"value"}},"我的知识库服务":{"url":"http://127.0.0.1:9000/mcp","type":"streamableHttp"}}}'
+        />
+        <div class="import-actions">
+          <el-button :icon="Upload" @click="triggerImportFile">选择 .json 文件</el-button>
+          <input
+            ref="importFileRef"
+            type="file"
+            accept=".json,application/json"
+            style="display: none"
+            @change="onImportFileChange"
+          />
+          <span class="inline-hint">
+            示例文件：<span class="mono">tools/mcp-demo/mcp-servers.example.json</span>
+          </span>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="importing" @click="confirmImport">解析并导入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -647,6 +827,34 @@ onMounted(() => {
   padding: 0;
   margin-bottom: 10px;
   font-size: 13px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 24px;
+}
+
+.import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.import-desc {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.import-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .meta-strip {

@@ -24,12 +24,20 @@ const list = ref<McpServer[]>([])
 const total = ref(0)
 const tags = ref<TagItem[]>([])
 
-const query = reactive<{ page: number; size: number; keyword: string; tag: string; status: number | '' }>({
+const query = reactive<{
+  page: number
+  size: number
+  keyword: string
+  tag: string
+  status: number | ''
+  scope: 'all' | 'mine' | 'builtin'
+}>({
   page: 1,
   size: 10,
   keyword: '',
   tag: '',
   status: '',
+  scope: 'all',
 })
 
 // 行内操作 loading 状态
@@ -86,6 +94,7 @@ async function loadList() {
       keyword: query.keyword.trim() || undefined,
       tag: query.tag || undefined,
       status: query.status === '' ? undefined : Number(query.status),
+      scope: query.scope,
     })
     list.value = data.records
     total.value = data.total
@@ -105,6 +114,11 @@ async function loadTags() {
 }
 
 function onSearch() {
+  query.page = 1
+  loadList()
+}
+
+function onScopeChange() {
   query.page = 1
   loadList()
 }
@@ -269,6 +283,11 @@ onMounted(() => {
 
     <!-- 筛选区 -->
     <div class="panel filter-bar">
+      <el-radio-group v-model="query.scope" class="scope-switch" @change="onScopeChange">
+        <el-radio-button value="all">全部</el-radio-button>
+        <el-radio-button value="mine">我的 MCP</el-radio-button>
+        <el-radio-button value="builtin">平台内置</el-radio-button>
+      </el-radio-group>
       <el-input
         v-model="query.keyword"
         placeholder="搜索服务名称 / 简介"
@@ -300,6 +319,26 @@ onMounted(() => {
             <div class="name-cell">
               <div class="server-name">
                 <span>{{ row.name }}</span>
+                <el-tag
+                  v-if="row.builtin"
+                  size="small"
+                  type="warning"
+                  effect="light"
+                  round
+                  disable-transitions
+                >
+                  平台内置
+                </el-tag>
+                <el-tag
+                  v-else
+                  size="small"
+                  type="primary"
+                  effect="plain"
+                  round
+                  disable-transitions
+                >
+                  我的
+                </el-tag>
                 <el-tag
                   v-if="row.publishedVersion"
                   size="small"
@@ -373,10 +412,16 @@ onMounted(() => {
         <el-table-column label="操作" width="214" fixed="right">
           <template #default="{ row }">
             <div class="op-cell">
-              <el-button link type="primary" @click="goEdit(row)">编辑</el-button>
-              <el-button link type="primary" :loading="testingId === row.id" @click="onTest(row)">测试</el-button>
-              <el-button link type="primary" :loading="syncingId === row.id" @click="onSync(row)">同步工具</el-button>
-              <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+              <template v-if="row.editable">
+                <el-button link type="primary" @click="goEdit(row)">编辑</el-button>
+                <el-button link type="primary" :loading="testingId === row.id" @click="onTest(row)">测试</el-button>
+                <el-button link type="primary" :loading="syncingId === row.id" @click="onSync(row)">同步工具</el-button>
+                <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+              </template>
+              <template v-else>
+                <span class="readonly-tip">平台内置 · 只读</span>
+                <el-button link type="primary" @click="onOpenTools(row)">查看工具</el-button>
+              </template>
             </div>
           </template>
         </el-table-column>
@@ -462,6 +507,16 @@ onMounted(() => {
   margin-left: auto;
   color: #9ca3af;
   font-size: 12px;
+}
+
+.scope-switch {
+  margin-right: 4px;
+}
+
+.readonly-tip {
+  color: #9ca3af;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .name-cell {
