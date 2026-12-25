@@ -35,7 +35,10 @@ public interface IMcpServerService {
     /** 更新 MCP 服务基础信息与标签。 */
     void updateMcpServer(Long id, McpServerSaveVO vo, Long userId);
 
-    /** 删除 MCP 服务（被 Agent 挂载时不允许删除）。 */
+    /**
+     * 删除 MCP 服务。按 v3.1 数据库约定走「归档」：不物理删除服务行，
+     * 自动解除 Agent 挂载与工具授权、停用工具，并把服务 status 置为 2、改名释放唯一键。
+     */
     void deleteMcpServer(Long id);
 
     /** 启用 / 禁用：status 只能为 0 或 1。 */

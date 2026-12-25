@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
+import com.unionbigdata.teaching.entity.AgentMcpEntity;
+import com.unionbigdata.teaching.entity.AgentToolEntity;
 import com.unionbigdata.teaching.entity.EntityTagEntity;
 import com.unionbigdata.teaching.entity.McpServerEntity;
 import com.unionbigdata.teaching.entity.TagEntity;
@@ -101,6 +103,9 @@ public class McpServerServiceImpl implements IMcpServerService {
         }
         if (status != null) {
             wrapper.eq(McpServerEntity::getStatus, status);
+        } else {
+            // v3.1：status=2 为已归档（等同删除），列表默认不展示
+            wrapper.ne(McpServerEntity::getStatus, 2);
         }
         if (tag != null && !tag.isBlank()) {
             // 按标签名筛选：entity_tag 里 entity_type=MCP_SERVER 且关联到该标签名的实体
@@ -201,9 +206,10 @@ public class McpServerServiceImpl implements IMcpServerService {
             throw new BusinessException("当前用户不存在（sys_user.id=" + ownerId + "），请先初始化用户数据");
         }
         McpServerEntity entity = new McpServerEntity();
-        applySave(entity, vo);
-        checkNameUnique(entity.getName(), null);
         entity.setUserId(ownerId);
+        applySave(entity, vo);
+        // v3.1：uk_mcp_server_user_name，名称在同一用户下唯一
+        checkNameUnique(entity.getName(), ownerId, null);
         entity.setUpdatedBy(ownerId);
         if (entity.getStatus() == null) {
             entity.setStatus(1);
@@ -218,7 +224,7 @@ public class McpServerServiceImpl implements IMcpServerService {
     public void updateMcpServer(Long id, McpServerSaveVO vo, Long userId) {
         McpServerEntity entity = requireExist(id);
         applySave(entity, vo);
-        checkNameUnique(entity.getName(), id);
+        checkNameUnique(entity.getName(), entity.getUserId(), id);
         entity.setUpdatedBy(userId == null ? entity.getUpdatedBy() : userId);
         mcpServerMapper.updateById(entity);
         replaceTags(id, normalizeTags(vo.getTags()));
@@ -227,24 +233,38 @@ public class McpServerServiceImpl implements IMcpServerService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteMcpServer(Long id) {
-        requireExist(id);
-        Long bound = agentMcpMapper.selectCount(new LambdaQueryWrapper<com.unionbigdata.teaching.entity.AgentMcpEntity>()
-                .eq(com.unionbigdata.teaching.entity.AgentMcpEntity::getMcpServerId, id));
-        if (bound != null && bound > 0) {
-            throw new BusinessException("该 MCP 服务已被 " + bound + " 个 Agent 挂载，请先解除挂载后再删除");
-        }
+        McpServerEntity server = requireExist(id);
+
+        // v3.1 归档流程（替代物理删除，四步必须在同一事务内）：
+        //   a. 删除 Agent 挂载关系
+        //   b. 删除这些工具对应的 Agent 授权记录
+        //   c. 停用服务下的工具（保留工具行，保证 message.tool_id 历史引用不断）
+        //   d. 服务 status=2 并改名释放 (user_id, name) 唯一键
+        agentMcpMapper.delete(new LambdaQueryWrapper<AgentMcpEntity>()
+                .eq(AgentMcpEntity::getMcpServerId, id));
+
         List<ToolEntity> tools = toolMapper.selectList(new LambdaQueryWrapper<ToolEntity>()
                 .eq(ToolEntity::getMcpServerId, id));
         if (!tools.isEmpty()) {
             List<Long> toolIds = tools.stream().map(ToolEntity::getId).toList();
-            agentToolMapper.delete(new LambdaQueryWrapper<com.unionbigdata.teaching.entity.AgentToolEntity>()
-                    .in(com.unionbigdata.teaching.entity.AgentToolEntity::getToolId, toolIds));
-            toolMapper.delete(new LambdaQueryWrapper<ToolEntity>().eq(ToolEntity::getMcpServerId, id));
+            agentToolMapper.delete(new LambdaQueryWrapper<AgentToolEntity>()
+                    .in(AgentToolEntity::getToolId, toolIds));
+            for (ToolEntity tool : tools) {
+                if (tool.getStatus() == null || tool.getStatus() != 0) {
+                    tool.setStatus(0);
+                    toolMapper.updateById(tool);
+                }
+            }
         }
-        entityTagMapper.delete(new LambdaQueryWrapper<EntityTagEntity>()
-                .eq(EntityTagEntity::getEntityType, ENTITY_TYPE)
-                .eq(EntityTagEntity::getEntityId, id));
-        mcpServerMapper.deleteById(id);
+
+        String suffix = "_deleted_" + id;
+        String baseName = server.getName() == null ? "mcp" : server.getName();
+        if (baseName.length() + suffix.length() > 100) {
+            baseName = baseName.substring(0, 100 - suffix.length());
+        }
+        server.setName(baseName + suffix);
+        server.setStatus(2);
+        mcpServerMapper.updateById(server);
     }
 
     @Override
@@ -443,8 +463,9 @@ public class McpServerServiceImpl implements IMcpServerService {
         }
     }
 
-    private void checkNameUnique(String name, Long excludeId) {
+    private void checkNameUnique(String name, Long userId, Long excludeId) {
         Long count = mcpServerMapper.selectCount(new LambdaQueryWrapper<McpServerEntity>()
+                .eq(userId != null, McpServerEntity::getUserId, userId)
                 .eq(McpServerEntity::getName, name)
                 .ne(excludeId != null, McpServerEntity::getId, excludeId));
         if (count != null && count > 0) {
@@ -531,8 +552,8 @@ public class McpServerServiceImpl implements IMcpServerService {
 
     private McpServerEntity requireExist(Long id) {
         McpServerEntity entity = id == null ? null : mcpServerMapper.selectById(id);
-        if (entity == null) {
-            throw new BusinessException("MCP 服务不存在，id=" + id);
+        if (entity == null || (entity.getStatus() != null && entity.getStatus() == 2)) {
+            throw new BusinessException("MCP 服务不存在或已归档，id=" + id);
         }
         return entity;
     }

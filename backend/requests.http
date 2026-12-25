@@ -110,5 +110,5 @@ GET {{host}}/mcp-server/1/tools
 ### 26 查询可挂载的 MCP 服务选项（供 Agent 编排页使用）
 GET {{host}}/mcp-server/options
 
-### 27 删除 MCP 服务（被 Agent 挂载时会拒绝并提示）
+### 27 删除 MCP 服务（v3.1 为归档：status=2、改名、解除挂载/授权、停用工具，不物理删行）
 DELETE {{host}}/mcp-server/1

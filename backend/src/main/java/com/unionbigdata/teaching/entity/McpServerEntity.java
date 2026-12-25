@@ -48,7 +48,7 @@ public class McpServerEntity {
 
     private Integer timeoutSeconds;
 
-    /** 0 禁用，1 启用 */
+    /** 服务级状态（运行时生效）：0 禁用，1 启用，2 已归档（等同删除，不物理删行） */
     private Integer status;
 
     /** 最近一次测试连接结果：ok / fail，空为未测试 */

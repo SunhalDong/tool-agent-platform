@@ -224,7 +224,7 @@ async function onDrawerSync() {
 async function onDelete(row: McpServer) {
   try {
     await ElMessageBox.confirm(
-      `确定要删除 MCP 服务「${row.name}」吗？其工具清单与标签关联也会一并移除。`,
+      `确定要删除（归档）MCP 服务「${row.name}」吗？归档后该服务将从列表隐藏，其工具停用，并自动解除 Agent 挂载与工具授权；历史记录会保留。`,
       '删除确认',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger' },
     )
@@ -233,7 +233,7 @@ async function onDelete(row: McpServer) {
   }
   try {
     await deleteMcpServer(row.id)
-    ElMessage.success('删除成功')
+    ElMessage.success('已归档')
     if (list.value.length === 1 && query.page > 1) {
       query.page -= 1
     }

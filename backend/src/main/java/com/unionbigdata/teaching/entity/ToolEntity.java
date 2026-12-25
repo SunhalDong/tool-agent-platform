@@ -32,6 +32,9 @@ public class ToolEntity {
 
     private Long mcpServerId;
 
+    /** 归属用户 ID：仅 CUSTOM 工具使用；MCP / BUILTIN 工具为空 */
+    private Long userId;
+
     /** 工具输入参数 JSON Schema（JSON 字符串） */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String inputSchema;

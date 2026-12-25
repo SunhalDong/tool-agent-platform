@@ -76,7 +76,7 @@ public class McpServerController {
         return Result.ok();
     }
 
-    @Operation(summary = "删除 MCP 服务", description = "已被 Agent 挂载时不允许删除")
+    @Operation(summary = "删除 MCP 服务（归档）", description = "v3.1 约定：软删除为归档 status=2；自动解除 Agent 挂载与工具授权、停用工具，不物理删行")
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         mcpServerService.deleteMcpServer(id);
