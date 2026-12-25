@@ -31,7 +31,7 @@ public class GlobalExceptionHandler {
         String msg = e.getBindingResult().getFieldErrors().stream()
                 .map(error -> error.getField() + " " + error.getDefaultMessage())
                 .collect(Collectors.joining("; "));
-        return Result.error(Result.FAIL_CODE, msg);
+        return Result.error(Result.PARAM_ERROR_CODE, msg);
     }
 
     /** 接口不存在：URL 写错时抛出，明确告诉前端请求的路径不对，而不是笼统的"服务器内部错误" */
