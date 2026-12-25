@@ -87,6 +87,11 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-client-chat</artifactId>
         </dependency>
+        <!-- MCP 客户端：连接 MCP 服务、发现工具（tools/list）、调用工具（tools/call） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-mcp</artifactId>
+        </dependency>
 
         <!-- Lombok -->
         <dependency>

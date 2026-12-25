@@ -1,0 +1,123 @@
+package com.unionbigdata.teaching.controller;
+
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.unionbigdata.teaching.common.Result;
+import com.unionbigdata.teaching.service.IMcpServerService;
+import com.unionbigdata.teaching.vo.McpServerOptionVO;
+import com.unionbigdata.teaching.vo.McpServerSaveVO;
+import com.unionbigdata.teaching.vo.McpServerVO;
+import com.unionbigdata.teaching.vo.McpTestResultVO;
+import com.unionbigdata.teaching.vo.TagVO;
+import com.unionbigdata.teaching.vo.ToolVO;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * MCP 服务管理接口（任务 3.1 / 3.2 / 3.3）。
+ * <p>
+ * 统一返回 {@link Result}，HTTP 状态码固定 200，成败看 code。
+ * 当前项目尚未接入登录模块，新增/更新时用请求头 X-User-Id 标识操作人，缺省为 1（演示用户）。
+ */
+@Tag(name = "MCP 服务管理")
+@RestController
+@RequestMapping("/mcp-server")
+public class McpServerController {
+
+    private final IMcpServerService mcpServerService;
+
+    public McpServerController(IMcpServerService mcpServerService) {
+        this.mcpServerService = mcpServerService;
+    }
+
+    @Operation(summary = "分页查询 MCP 服务列表", description = "支持关键字（名称/简介）、标签名、状态筛选")
+    @GetMapping("/page")
+    public Result<IPage<McpServerVO>> page(
+            @Parameter(description = "页码，从 1 开始") @RequestParam(defaultValue = "1") long page,
+            @Parameter(description = "每页条数") @RequestParam(defaultValue = "10") long size,
+            @Parameter(description = "关键字，匹配名称或简介") @RequestParam(required = false) String keyword,
+            @Parameter(description = "标签名") @RequestParam(required = false) String tag,
+            @Parameter(description = "状态：0 禁用，1 启用") @RequestParam(required = false) Integer status) {
+        return Result.ok(mcpServerService.pageMcpServers(page, size, keyword, tag, status));
+    }
+
+    @Operation(summary = "查询 MCP 服务详情", description = "含标签与工具数量")
+    @GetMapping("/{id}")
+    public Result<McpServerVO> detail(@PathVariable Long id) {
+        return Result.ok(mcpServerService.getMcpServer(id));
+    }
+
+    @Operation(summary = "新建 MCP 服务", description = "content 为新记录 ID；请求头 X-User-Id 默认 1")
+    @PostMapping
+    public Result<Long> create(@Valid @RequestBody McpServerSaveVO vo,
+                               @RequestHeader(value = "X-User-Id", required = false, defaultValue = "1") Long userId) {
+        return Result.ok(mcpServerService.createMcpServer(vo, userId));
+    }
+
+    @Operation(summary = "更新 MCP 服务基础信息与标签")
+    @PutMapping("/{id}")
+    public Result<Void> update(@PathVariable Long id,
+                               @Valid @RequestBody McpServerSaveVO vo,
+                               @RequestHeader(value = "X-User-Id", required = false, defaultValue = "1") Long userId) {
+        mcpServerService.updateMcpServer(id, vo, userId);
+        return Result.ok();
+    }
+
+    @Operation(summary = "删除 MCP 服务", description = "已被 Agent 挂载时不允许删除")
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        mcpServerService.deleteMcpServer(id);
+        return Result.ok();
+    }
+
+    @Operation(summary = "启用 / 禁用 MCP 服务", description = "status：0 禁用，1 启用")
+    @PutMapping("/{id}/status")
+    public Result<Void> updateStatus(@PathVariable Long id, @RequestParam Integer status) {
+        mcpServerService.updateStatus(id, status);
+        return Result.ok();
+    }
+
+    @Operation(summary = "测试连接", description = "尝试连接并调用 tools/list；结果在 content.ok，失败也返回 code=200")
+    @PostMapping("/{id}/test")
+    public Result<McpTestResultVO> testConnection(@PathVariable Long id) {
+        return Result.ok(mcpServerService.testConnection(id));
+    }
+
+    @Operation(summary = "获取并同步工具清单", description = "调用 MCP 服务 tools/list，写入 tool 表并返回最新工具列表")
+    @PostMapping("/{id}/sync-tools")
+    public Result<List<ToolVO>> syncTools(@PathVariable Long id) {
+        return Result.ok(mcpServerService.syncTools(id));
+    }
+
+    @Operation(summary = "查询某 MCP 服务的工具列表", description = "读取已入库的 tool 记录")
+    @GetMapping("/{id}/tools")
+    public Result<List<ToolVO>> listTools(@PathVariable Long id) {
+        return Result.ok(mcpServerService.listTools(id));
+    }
+
+    @Operation(summary = "查询全部标签", description = "用于筛选下拉和新建表单的标签候选项")
+    @GetMapping("/tags")
+    public Result<List<TagVO>> listTags() {
+        return Result.ok(mcpServerService.listTags());
+    }
+
+    @Operation(summary = "查询可挂载的 MCP 服务选项", description = "供 Agent 编排页使用：启用中的服务 + 其启用中的工具")
+    @GetMapping("/options")
+    public Result<List<McpServerOptionVO>> options() {
+        return Result.ok(mcpServerService.listOptions());
+    }
+
+}

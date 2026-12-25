@@ -59,3 +59,39 @@ agent/
 | 导出的 HTML | `document/原型/智能体开发与工具集成平台/`（由 Axure 导出生成） |
 
 导出步骤见 `document/原型/README.md`。
+
+## MCP 服务管理模块（任务 3.1 / 3.2 / 3.3）
+
+由李奕乐负责。代码位于：
+
+| 端 | 位置 |
+| --- | --- |
+| 后端接口 | `backend/src/main/java/com/unionbigdata/teaching/controller/McpServerController.java`（`/mcp-server/**`） |
+| 后端业务 | `service/IMcpServerService.java`、`service/impl/McpServerServiceImpl.java` |
+| MCP 客户端 | `mcp/McpClientService.java`（基于 `spring-ai-mcp` / MCP Java SDK 0.17.0，支持 STDIO、STREAMABLE_HTTP、SSE） |
+| 实体 / Mapper | `entity/McpServerEntity.java`、`ToolEntity.java`、`TagEntity.java`、`EntityTagEntity.java` 等 |
+| 前端页面 | `frontend/web-management-vue3/src/views/mcp/McpListView.vue`、`McpEditView.vue` |
+| 前端 API | `frontend/web-management-vue3/src/api/mcp.ts`、`http.ts` |
+| 演示 MCP 服务 | `tools/mcp-demo/server.js`（零依赖 Node 脚本，提供 3 个工具） |
+
+### 已实现功能
+
+- **3.1 列表查询**：分页、关键字（名称/简介）、标签名、状态筛选；每行展示标签、工具数、连接状态、启用状态
+- **3.2 新建 / 编辑 / 删除 / 启停**：基础信息 + 传输方式对应连接配置（STDIO：命令/参数/环境变量；HTTP/SSE：地址）；标签最多 5 个；名称、URL、命令等校验
+- **3.3 工具清单**：测试连接（`/mcp-server/{id}/test`）、调用 MCP 服务 `tools/list` 同步到 `tool` 表（`/mcp-server/{id}/sync-tools`）、抽屉展示工具名/描述/参数 Schema
+- **5.4 配合**：`GET /mcp-server/options` 返回启用中的服务及其启用中的工具，供 Agent 编排页选择挂载
+
+### 本地验证步骤
+
+1. 建库建表 + 演示用户（MySQL 客户端依次执行，或用 `source`）：
+   - `sql/init.sql`（最新 v2 版，13 张表）
+   - `sql/seed.sql`（插入 `sys_user.id=1` 演示用户，MCP 服务的 `user_id` 外键需要）
+2. 启动后端：`cd backend` → `mvn spring-boot:run`（`/health` 的 db 为 UP）
+3. 启动前端：`cd frontend/web-management-vue3` → `npm run dev` → 打开 <http://localhost:5173>（自动进入 MCP 服务页）
+4. 启动演示 MCP 服务（两种方式任选）：
+   - STDIO：无需常驻，平台填启动命令 `node`，参数填 `tools/mcp-demo/server.js` 的**绝对路径**
+   - Streamable HTTP：`node tools/mcp-demo/server.js --http --port 9000`，平台填 `http://127.0.0.1:9000/mcp`
+5. 在页面新建服务 → 测试连接 → 同步工具 → 查看工具清单；接口调试见 `backend/requests.http` 第 13~27 条
+
+> 说明：项目尚未接入登录模块，请求头 `X-User-Id` 缺省为 `1`（对应 `sql/seed.sql` 里的演示用户）；
+> `mcp_server` 的 `published_version` 字段已预留，当前页面未做「MCP 发布版本」按钮（甘特图 3.1~3.3 不含该要求）。

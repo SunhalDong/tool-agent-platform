@@ -1,85 +1,269 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
-import HelloWorld from './components/HelloWorld.vue'
+import { computed } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
+import { ChatDotRound, Connection, MagicStick, User } from '@element-plus/icons-vue'
+
+const route = useRoute()
+const activeMenu = computed(() => (route.path.startsWith('/mcp') ? '/mcp' : route.path))
+const pageTitle = computed(() => (route.meta.title as string) || 'MCP 服务管理')
 </script>
 
 <template>
-  <header>
-    <img alt="Vue logo" class="logo" src="@/assets/logo.svg" width="125" height="125" />
+  <el-container class="app-shell">
+    <el-aside width="220px" class="app-aside">
+      <div class="brand">
+        <div class="brand-logo">A</div>
+        <div class="brand-text">
+          <strong title="智能体开发与工具集成平台">智能体开发平台</strong>
+          <span>Agent · Tool · Skill</span>
+        </div>
+      </div>
 
-    <div class="wrapper">
-      <HelloWorld msg="You did it!" />
+      <div class="menu-label">工作台</div>
+      <el-menu
+        :default-active="activeMenu"
+        router
+        class="app-menu"
+        background-color="transparent"
+        text-color="#b8c4dc"
+        active-text-color="#ffffff"
+      >
+        <el-menu-item index="/mcp">
+          <el-icon><Connection /></el-icon>
+          <span>MCP 服务</span>
+          <span class="menu-badge">A3 · 李奕乐</span>
+        </el-menu-item>
+        <el-menu-item index="/agents" disabled>
+          <el-icon><User /></el-icon>
+          <span>Agent 管理</span>
+          <span class="menu-soon">开发中</span>
+        </el-menu-item>
+        <el-menu-item index="/skills" disabled>
+          <el-icon><MagicStick /></el-icon>
+          <span>Skill 管理</span>
+          <span class="menu-soon">开发中</span>
+        </el-menu-item>
+        <el-menu-item index="/chat" disabled>
+          <el-icon><ChatDotRound /></el-icon>
+          <span>对话</span>
+          <span class="menu-soon">开发中</span>
+        </el-menu-item>
+      </el-menu>
 
-      <nav>
-        <RouterLink to="/">Home</RouterLink>
-        <RouterLink to="/about">About</RouterLink>
-      </nav>
-    </div>
-  </header>
+      <div class="aside-footer">
+        <div class="aside-dot"></div>
+        <span>演示环境 · 本地 MySQL</span>
+      </div>
+    </el-aside>
 
-  <RouterView />
+    <el-container class="app-body">
+      <el-header class="app-header">
+        <div>
+          <div class="header-title">{{ pageTitle }}</div>
+          <div class="header-sub">智能体开发与工具集成平台 / {{ pageTitle }}</div>
+        </div>
+        <div class="header-user">
+          <el-avatar :size="30" class="header-avatar">李</el-avatar>
+          <div class="header-user-info">
+            <span class="header-user-name">李奕乐</span>
+            <span class="header-user-role">MCP 服务管理</span>
+          </div>
+        </div>
+      </el-header>
+
+      <el-main class="app-main">
+        <RouterView />
+      </el-main>
+    </el-container>
+  </el-container>
 </template>
 
 <style scoped>
-header {
-  line-height: 1.5;
-  max-height: 100vh;
+.app-shell {
+  height: 100vh;
+  overflow: hidden;
 }
 
-.logo {
-  display: block;
-  margin: 0 auto 2rem;
+.app-aside {
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(79, 110, 247, 0.28), transparent 55%),
+    linear-gradient(180deg, #1c2541 0%, #151c33 100%);
+  color: #fff;
+  padding: 18px 12px 16px;
 }
 
-nav {
-  width: 100%;
-  font-size: 12px;
-  text-align: center;
-  margin-top: 2rem;
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 22px;
 }
 
-nav a.router-link-exact-active {
-  color: var(--color-text);
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #6f8cff, #4f6ef7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 18px;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(79, 110, 247, 0.4);
+  flex-shrink: 0;
 }
 
-nav a.router-link-exact-active:hover {
-  background-color: transparent;
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
-nav a {
-  display: inline-block;
-  padding: 0 1rem;
-  border-left: 1px solid var(--color-border);
+.brand-text strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
 }
 
-nav a:first-of-type {
-  border: 0;
+.brand-text span {
+  font-size: 11px;
+  color: #93a3c4;
+  letter-spacing: 0.5px;
 }
 
-@media (min-width: 1024px) {
-  header {
-    display: flex;
-    place-items: center;
-    padding-right: calc(var(--section-gap) / 2);
-  }
+.menu-label {
+  padding: 0 12px 8px;
+  font-size: 11px;
+  color: #7c8bab;
+  letter-spacing: 1px;
+}
 
-  .logo {
-    margin: 0 2rem 0 0;
-  }
+.app-menu {
+  border-right: none;
+  background: transparent;
+}
 
-  header .wrapper {
-    display: flex;
-    place-items: flex-start;
-    flex-wrap: wrap;
-  }
+.app-menu :deep(.el-menu-item) {
+  height: 44px;
+  line-height: 44px;
+  border-radius: 9px;
+  margin-bottom: 4px;
+  padding: 0 12px !important;
+  font-size: 14px;
+}
 
-  nav {
-    text-align: left;
-    margin-left: -1rem;
-    font-size: 1rem;
+.app-menu :deep(.el-menu-item:hover) {
+  background: rgba(255, 255, 255, 0.08);
+}
 
-    padding: 1rem 0;
-    margin-top: 1rem;
-  }
+.app-menu :deep(.el-menu-item.is-active) {
+  background: linear-gradient(90deg, rgba(79, 110, 247, 0.95), rgba(79, 110, 247, 0.55));
+  box-shadow: 0 6px 16px rgba(79, 110, 247, 0.28);
+  font-weight: 600;
+}
+
+.app-menu :deep(.el-menu-item.is-disabled) {
+  opacity: 0.55;
+}
+
+.menu-badge,
+.menu-soon {
+  margin-left: auto;
+  font-size: 10px;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #dbe4f7;
+}
+
+.menu-soon {
+  background: rgba(255, 255, 255, 0.08);
+  color: #9aa9c5;
+}
+
+.aside-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 2px;
+  font-size: 11px;
+  color: #8494b3;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.aside-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+}
+
+.app-body {
+  min-width: 0;
+  background: var(--app-bg);
+}
+
+.app-header {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--app-border);
+  padding: 0 26px;
+}
+
+.header-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.header-sub {
+  font-size: 11px;
+  color: #9ca3af;
+  margin-top: 2px;
+}
+
+.header-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.header-avatar {
+  background: linear-gradient(135deg, #6f8cff, #4f6ef7);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.header-user-info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.header-user-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.header-user-role {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.app-main {
+  padding: 22px 26px 30px;
+  overflow-y: auto;
 }
 </style>
