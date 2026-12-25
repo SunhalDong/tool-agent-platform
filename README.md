@@ -119,7 +119,7 @@ agent/
 
 扩展接口（规范表未列，前端展示/原型需要）：`GET /{id}/tool`（已入库工具列表）、`GET /tag`（标签候选）、`PUT /{id}/status`（启停）、`POST /{id}/publish`（发布版本）。
 
-业务错误码按规范：`400` 参数错误（含 `@Valid` 校验失败、JSON/路径/查询参数错误）→ `404` 服务不存在或已归档 → `409` 名称冲突 / 未同步工具就发布 → `1006` MCP Server 连接失败 → `500` 系统内部错误；演示用户不存在返回 `401`。错误码常量在 `common/ErrorCodes.java`，全局异常处理 `GlobalExceptionHandler` 已同步。
+业务错误码按规范：`400` 参数错误（含 `@Valid` 校验失败、JSON/路径/查询参数错误）→ `404` 服务不存在或已归档 → `409` 名称冲突 / 未同步工具就发布 → `1006` MCP Server 连接失败 → `500` 系统内部错误；演示用户不存在返回 `401`。错误码常量统一使用队友在 `common/Result.java` 中补充的 `*_CODE` 常量（如 `PARAM_ERROR_CODE`、`FORBIDDEN_CODE`、`MCP_CONNECT_FAIL_CODE`），全局异常处理 `GlobalExceptionHandler` 已同步。
 
 ### 本地验证步骤
 

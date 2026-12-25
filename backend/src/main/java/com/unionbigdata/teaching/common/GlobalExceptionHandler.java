@@ -36,7 +36,7 @@ public class GlobalExceptionHandler {
         String msg = e.getBindingResult().getFieldErrors().stream()
                 .map(error -> error.getField() + " " + error.getDefaultMessage())
                 .collect(Collectors.joining("; "));
-        return Result.error(ErrorCodes.BAD_REQUEST, msg);
+        return Result.error(Result.PARAM_ERROR_CODE, msg);
     }
 
     /** 请求参数格式错误：JSON 解析失败、路径/查询参数类型不对、缺少必填查询参数等，统一按规范返回 400 */
@@ -47,14 +47,14 @@ public class GlobalExceptionHandler {
     })
     public Result<Void> badRequest(Exception e) {
         log.warn("请求参数错误：{}", e.getMessage());
-        return Result.error(ErrorCodes.BAD_REQUEST, "请求参数错误：" + e.getMessage());
+        return Result.error(Result.PARAM_ERROR_CODE, "请求参数错误：" + e.getMessage());
     }
 
     /** 请求方法 / Content-Type 不支持：按参数错误返回 400，比落到底层 500 更明确 */
     @ExceptionHandler({HttpRequestMethodNotSupportedException.class, HttpMediaTypeNotSupportedException.class})
     public Result<Void> methodNotSupported(Exception e) {
         log.warn("请求方法或内容类型不支持：{}", e.getMessage());
-        return Result.error(ErrorCodes.BAD_REQUEST, "请求方法或内容类型不支持：" + e.getMessage());
+        return Result.error(Result.PARAM_ERROR_CODE, "请求方法或内容类型不支持：" + e.getMessage());
     }
 
     /** 接口不存在：URL 写错时抛出，明确告诉前端请求的路径不对，而不是笼统的"服务器内部错误" */
