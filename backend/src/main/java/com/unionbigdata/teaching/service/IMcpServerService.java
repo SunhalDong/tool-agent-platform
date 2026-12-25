@@ -44,6 +44,14 @@ public interface IMcpServerService {
     /** 启用 / 禁用：status 只能为 0 或 1。 */
     void updateStatus(Long id, Integer status);
 
+    /**
+     * 发布 MCP 服务版本：要求已同步至少 1 个启用中的工具。
+     * 版本号从 1.0.0 起，每次发布递增补丁位，写入 published_version / published_at。
+     *
+     * @return 新的版本号
+     */
+    String publishMcpServer(Long id);
+
     /** 测试连接：尝试连接并拉取工具清单，更新 health_status / last_checked_at，不抛业务异常。 */
     McpTestResultVO testConnection(Long id);
 

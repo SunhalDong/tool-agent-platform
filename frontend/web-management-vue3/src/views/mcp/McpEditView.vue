@@ -2,16 +2,20 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElNotification, type FormInstance, type FormRules } from 'element-plus'
-import { ArrowLeft, Delete, Plus } from '@element-plus/icons-vue'
+import { ArrowLeft, Delete, Plus, Refresh } from '@element-plus/icons-vue'
 import {
   createMcpServer,
   getMcpServer,
   listMcpTags,
+  listMcpTools,
+  publishMcpServer,
+  syncMcpTools,
   testMcpConnection,
   updateMcpServer,
   type McpServer,
   type McpServerSave,
   type TagItem,
+  type ToolItem,
   type TransportType,
 } from '@/api/mcp'
 
@@ -29,6 +33,10 @@ const isEdit = computed(() => id.value !== null)
 const loading = ref(false)
 const saving = ref(false)
 const testing = ref(false)
+const syncingTools = ref(false)
+const publishing = ref(false)
+const toolsLoading = ref(false)
+const tools = ref<ToolItem[]>([])
 const formRef = ref<FormInstance>()
 const tagOptions = ref<TagItem[]>([])
 const detail = ref<McpServer | null>(null)
@@ -140,6 +148,7 @@ function resetForm() {
   form.status = 1
   form.tags = []
   detail.value = null
+  tools.value = []
   formRef.value?.clearValidate()
 }
 
@@ -164,6 +173,18 @@ async function loadTags() {
   }
 }
 
+async function loadTools() {
+  if (id.value === null) return
+  toolsLoading.value = true
+  try {
+    tools.value = await listMcpTools(id.value)
+  } catch {
+    tools.value = []
+  } finally {
+    toolsLoading.value = false
+  }
+}
+
 async function loadDetail() {
   if (id.value === null) return
   loading.value = true
@@ -172,11 +193,61 @@ async function loadDetail() {
     detail.value = server
     fillForm(server)
     formRef.value?.clearValidate()
+    await loadTools()
   } catch (e) {
     ElMessage.error(errMsg(e))
     router.replace('/mcp')
   } finally {
     loading.value = false
+  }
+}
+
+/** 获取工具清单：调用 MCP 服务 tools/list 并写入 tool 表 */
+async function onSyncTools() {
+  if (id.value === null) {
+    ElMessage.warning('请先保存服务，再获取工具清单')
+    return
+  }
+  syncingTools.value = true
+  try {
+    const list = await syncMcpTools(id.value)
+    tools.value = list
+    // 只刷新详情元信息，不回填表单，避免丢掉还没保存的表单修改
+    try {
+      detail.value = await getMcpServer(id.value)
+    } catch {
+      // 忽略详情刷新失败
+    }
+    ElMessage.success(`获取成功，共 ${list.length} 个工具`)
+  } catch (e) {
+    ElMessage.error(errMsg(e))
+  } finally {
+    syncingTools.value = false
+  }
+}
+
+/** 发布版本：需先有已同步的工具 */
+async function onPublish() {
+  if (id.value === null) {
+    ElMessage.warning('请先保存服务，再发布版本')
+    return
+  }
+  publishing.value = true
+  try {
+    const version = await publishMcpServer(id.value)
+    if (detail.value) {
+      detail.value.publishedVersion = version
+      detail.value.publishedAt = new Date().toISOString().slice(0, 19)
+    }
+    ElNotification({
+      type: 'success',
+      title: '发布成功',
+      message: `MCP 服务「${form.name}」已发布为 v${version}`,
+    })
+  } catch (e) {
+    ElMessage.error(errMsg(e))
+  } finally {
+    publishing.value = false
   }
 }
 
@@ -296,7 +367,7 @@ onMounted(() => {
         </el-button>
         <h1 class="page-title">{{ isEdit ? '编辑 MCP 服务' : '新建 MCP 服务' }}</h1>
         <p class="page-subtitle">
-          填写服务名称与连接配置；保存后点击「测试连接」验证连通性，再到列表页「同步工具」获取工具清单。
+          填写服务名称与连接配置；保存后点击「测试连接」验证连通性，再到下方「工具清单与发布」获取工具清单并发布版本。
         </p>
         <div v-if="isEdit && detail" class="meta-strip">
           <el-tag size="small" :type="healthType(detail.healthStatus)" effect="light" round>
@@ -488,6 +559,67 @@ onMounted(() => {
         </el-form-item>
       </div>
 
+      <!-- 编辑已有服务时：获取工具清单、核对并发布版本（对应原型「获取 → 核对并发布」） -->
+      <div v-if="isEdit" class="panel form-card">
+        <div class="card-title">
+          <span class="card-index">03</span>
+          工具清单与发布
+          <span class="card-title-hint">先获取工具清单并核对，再发布版本（发布后列表会显示版本号）</span>
+        </div>
+
+        <div class="tool-toolbar">
+          <div class="tool-toolbar-left">
+            <el-tag
+              v-if="detail?.publishedVersion"
+              type="success"
+              effect="light"
+              round
+              disable-transitions
+            >
+              已发布版本：v{{ detail.publishedVersion }}
+            </el-tag>
+            <el-tag v-else type="info" effect="light" round disable-transitions>尚未发布</el-tag>
+            <span class="inline-hint">
+              已入库工具：{{ tools.length }} 个 · 最近同步：{{ formatTime(detail?.toolsSyncedAt) }}
+            </span>
+          </div>
+          <div class="tool-toolbar-right">
+            <el-button :icon="Refresh" :loading="syncingTools" @click="onSyncTools">
+              获取工具清单
+            </el-button>
+            <el-button type="primary" :loading="publishing" @click="onPublish">发布版本</el-button>
+          </div>
+        </div>
+
+        <div v-loading="toolsLoading" class="edit-tools">
+          <el-empty
+            v-if="!toolsLoading && tools.length === 0"
+            :image-size="70"
+            description="还没有工具：点击「获取工具清单」从 MCP 服务拉取 tools/list"
+          />
+          <div v-for="tool in tools" :key="tool.id" class="edit-tool-item">
+            <div class="edit-tool-head">
+              <span class="tool-name mono">{{ tool.name }}</span>
+              <el-tag
+                size="small"
+                disable-transitions
+                :type="tool.status === 1 ? 'success' : 'info'"
+                effect="plain"
+              >
+                {{ tool.status === 1 ? '启用' : '禁用' }}
+              </el-tag>
+              <span class="edit-tool-desc">{{ tool.description || '暂无工具描述' }}</span>
+            </div>
+            <details class="tool-schema-details">
+              <summary>查看参数 Schema</summary>
+              <pre class="mono tool-schema-code">{{
+                tool.inputSchema ? JSON.stringify(tool.inputSchema, null, 2) : '无参数定义'
+              }}</pre>
+            </details>
+          </div>
+        </div>
+      </div>
+
       <div class="form-footer">
         <el-button @click="goBack">取消</el-button>
         <el-button v-if="isEdit" :loading="testing" @click="onTest">测试连接</el-button>
@@ -600,6 +732,86 @@ onMounted(() => {
 
 .env-row :deep(.el-input) {
   flex: 1;
+}
+
+.tool-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tool-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tool-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.edit-tools {
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.edit-tool-item {
+  border: 1px solid #e8ebf2;
+  border-radius: 10px;
+  padding: 11px 14px;
+  background: #fbfcfe;
+}
+
+.edit-tool-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.edit-tool-head .tool-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.edit-tool-desc {
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tool-schema-details {
+  margin-top: 8px;
+}
+
+.tool-schema-details summary {
+  cursor: pointer;
+  color: #4f6ef7;
+  font-size: 12px;
+  user-select: none;
+  outline: none;
+}
+
+.tool-schema-details .tool-schema-code {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  background: #f1f4f9;
+  border-radius: 8px;
+  color: #374151;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .form-footer {

@@ -119,6 +119,11 @@ export function updateMcpServerStatus(id: number, status: number) {
   return request<void>({ url: `/mcp-server/${id}/status`, method: 'PUT', params: { status } })
 }
 
+/** 发布 MCP 服务版本：返回新版本号（需先获取工具清单） */
+export function publishMcpServer(id: number) {
+  return request<string>({ url: `/mcp-server/${id}/publish`, method: 'POST' })
+}
+
 /** 测试连接：返回结果对象（ok=false 也不会抛错） */
 export function testMcpConnection(id: number) {
   return request<TestResult>({ url: `/mcp-server/${id}/test`, method: 'POST' })

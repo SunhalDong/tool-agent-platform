@@ -45,6 +45,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * MCP 服务管理实现。
@@ -275,6 +277,41 @@ public class McpServerServiceImpl implements IMcpServerService {
         McpServerEntity entity = requireExist(id);
         entity.setStatus(status);
         mcpServerMapper.updateById(entity);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String publishMcpServer(Long id) {
+        McpServerEntity entity = requireExist(id);
+        Long toolCount = toolMapper.selectCount(new LambdaQueryWrapper<ToolEntity>()
+                .eq(ToolEntity::getMcpServerId, id)
+                .eq(ToolEntity::getStatus, 1));
+        if (toolCount == null || toolCount == 0) {
+            throw new BusinessException("请先获取工具清单（同步工具）后再发布");
+        }
+        String nextVersion = nextVersion(entity.getPublishedVersion());
+        entity.setPublishedVersion(nextVersion);
+        entity.setPublishedAt(LocalDateTime.now());
+        mcpServerMapper.updateById(entity);
+        return nextVersion;
+    }
+
+    /** 版本号规则：默认 1.0.0；已是 x.y.z 则补丁位 +1。 */
+    private String nextVersion(String current) {
+        if (current != null && !current.isBlank()) {
+            Matcher matcher = Pattern.compile("^(\\d+)\\.(\\d+)\\.(\\d+)$").matcher(current.trim());
+            if (matcher.matches()) {
+                try {
+                    int major = Integer.parseInt(matcher.group(1));
+                    int minor = Integer.parseInt(matcher.group(2));
+                    int patch = Integer.parseInt(matcher.group(3)) + 1;
+                    return major + "." + minor + "." + patch;
+                } catch (NumberFormatException ignored) {
+                    // 数值溢出等异常情况回落到 1.0.0
+                }
+            }
+        }
+        return "1.0.0";
     }
 
     // ==================== MCP 连接：测试 / 同步工具 ====================

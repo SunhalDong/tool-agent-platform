@@ -112,3 +112,6 @@ GET {{host}}/mcp-server/options
 
 ### 27 删除 MCP 服务（v3.1 为归档：status=2、改名、解除挂载/授权、停用工具，不物理删行）
 DELETE {{host}}/mcp-server/1
+
+### 28 发布 MCP 服务版本（需先同步工具；版本号 1.0.0 → 1.0.1，写入 published_version / published_at）
+POST {{host}}/mcp-server/1/publish

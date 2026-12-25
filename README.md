@@ -78,7 +78,8 @@ agent/
 
 - **3.1 列表查询**：分页、关键字（名称/简介）、标签名、状态筛选；每行展示标签、工具数、连接状态、启用状态
 - **3.2 新建 / 编辑 / 删除 / 启停**：基础信息 + 传输方式对应连接配置（STDIO：命令/参数/环境变量；HTTP/SSE：地址）；标签最多 5 个；名称（同一用户下唯一）、URL、命令等校验。按 v3.1 约定，**删除 = 归档**：`status=2`、改名释放唯一键、解除 Agent 挂载与工具授权、停用工具，不物理删除服务行
-- **3.3 工具清单**：测试连接（`/mcp-server/{id}/test`）、调用 MCP 服务 `tools/list` 同步到 `tool` 表（`/mcp-server/{id}/sync-tools`）、抽屉展示工具名/描述/参数 Schema
+- **3.3 工具清单**：测试连接（`/mcp-server/{id}/test`）、调用 MCP 服务 `tools/list` 同步到 `tool` 表（`/mcp-server/{id}/sync-tools`）、列表/编辑页展示工具名/描述/参数 Schema。编辑页可「获取工具清单」并核对
+- **发布版本**：编辑页「发布版本」（`POST /mcp-server/{id}/publish`），要求已同步至少 1 个启用工具；版本号从 1.0.0 起每次补丁位 +1，写入 `published_version` / `published_at`，列表名称旁显示 `v1.0.0`
 - **5.4 配合**：`GET /mcp-server/options` 返回启用中的服务及其启用中的工具，供 Agent 编排页选择挂载
 
 ### 本地验证步骤
@@ -96,4 +97,4 @@ agent/
 > 说明：
 > - 数据库已对齐 **v3.1**（`agent_init_v3.1.sql`）：`mcp_server` 的 `(user_id, name)` 唯一；`status` 取 0 禁用 / 1 启用 / 2 已归档；`agent_mcp` 已移除 `enabled`；MCP 工具必须 `mcp_server_id` 非空，服务归档不删工具行。
 > - 项目尚未接入登录模块，请求头 `X-User-Id` 缺省为 `1`（对应 `sql/seed.sql` 里的演示用户）；
-> - `mcp_server` 的 `published_version` 字段已预留，当前页面未做「MCP 发布版本」按钮（甘特图 3.1~3.3 不含该要求）。
+> - 原型里的「已公开」筛选按 v3.1 语义由「启用/禁用」状态筛选替代（v3.1 明确 status 只表达启用/禁用/归档，不表达草稿/发布流）；发布结果用 `published_version` 展示。

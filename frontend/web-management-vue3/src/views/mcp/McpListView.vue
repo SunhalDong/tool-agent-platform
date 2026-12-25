@@ -293,7 +293,19 @@ onMounted(() => {
         <el-table-column label="服务名称" min-width="210">
           <template #default="{ row }">
             <div class="name-cell">
-              <div class="server-name">{{ row.name }}</div>
+              <div class="server-name">
+                <span>{{ row.name }}</span>
+                <el-tag
+                  v-if="row.publishedVersion"
+                  size="small"
+                  type="success"
+                  effect="plain"
+                  round
+                  disable-transitions
+                >
+                  v{{ row.publishedVersion }}
+                </el-tag>
+              </div>
               <div class="server-desc">{{ row.description || '暂无简介' }}</div>
             </div>
           </template>
@@ -452,6 +464,10 @@ onMounted(() => {
 }
 
 .server-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-weight: 600;
   color: #111827;
   font-size: 14px;

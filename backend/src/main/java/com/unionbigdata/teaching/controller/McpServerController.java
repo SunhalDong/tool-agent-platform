@@ -90,6 +90,12 @@ public class McpServerController {
         return Result.ok();
     }
 
+    @Operation(summary = "发布 MCP 服务版本", description = "要求已同步至少 1 个启用中的工具；版本号从 1.0.0 起每次发布补丁位 +1，写入 published_version / published_at")
+    @PostMapping("/{id}/publish")
+    public Result<String> publish(@PathVariable Long id) {
+        return Result.ok(mcpServerService.publishMcpServer(id));
+    }
+
     @Operation(summary = "测试连接", description = "尝试连接并调用 tools/list；结果在 content.ok，失败也返回 code=200")
     @PostMapping("/{id}/test")
     public Result<McpTestResultVO> testConnection(@PathVariable Long id) {
