@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -15,9 +16,10 @@ import java.util.Map;
  * <p>
  * 传输方式不同，需要填写的连接字段不同：
  * <ul>
- *   <li>STDIO：command（必填）、args、env</li>
+ *   <li>STDIO：command（必填）、args、cwd、env</li>
  *   <li>STREAMABLE_HTTP / SSE：url（必填）</li>
  * </ul>
+ * 字段约束按 PRD V1.0：名称必填（英文/数字/下划线，≤15）；简介必填（≤60）；标签最多 5 个。
  * 这些跨字段规则在 service 中校验。
  */
 @Data
@@ -25,12 +27,13 @@ import java.util.Map;
 public class McpServerSaveVO {
 
     @NotBlank(message = "服务名称不能为空")
-    @Size(max = 100, message = "服务名称不能超过 100 个字符")
-    @Schema(description = "服务名称（唯一）", example = "会话查询服务")
+    @Pattern(regexp = "^[A-Za-z0-9_]{1,15}$", message = "服务名称只能包含英文字母、数字、下划线，且不超过 15 个字符")
+    @Schema(description = "服务名称：必填，英文/数字/下划线，≤15，同一用户下唯一", example = "session_query")
     private String name;
 
-    @Size(max = 500, message = "简介不能超过 500 个字符")
-    @Schema(description = "服务简介", example = "获取当前会话的历史消息")
+    @NotBlank(message = "简介不能为空")
+    @Size(max = 60, message = "简介不能超过 60 个字符")
+    @Schema(description = "服务简介：必填，≤60", example = "获取当前会话的历史消息")
     private String description;
 
     @NotBlank(message = "传输方式不能为空")
@@ -48,6 +51,10 @@ public class McpServerSaveVO {
     @Schema(description = "启动参数数组（STDIO 用）", example = "[\"E:/mcp-demo/server.js\"]")
     private List<String> args;
 
+    @Size(max = 512, message = "工作目录不能超过 512 个字符")
+    @Schema(description = "STDIO 工作目录（PRD 的 JSON 配置字段 cwd）", example = "E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo")
+    private String cwd;
+
     @Schema(description = "环境变量（STDIO 用）", example = "{\"MCP_MODE\":\"demo\"}")
     private Map<String, String> env;
 
@@ -58,6 +65,11 @@ public class McpServerSaveVO {
 
     @Schema(description = "状态：0 禁用，1 启用，默认 1", example = "1")
     private Integer status;
+
+    @Min(value = 0, message = "isPublic 只能为 0（私密）或 1（公开）")
+    @Max(value = 1, message = "isPublic 只能为 0（私密）或 1（公开）")
+    @Schema(description = "公开/私密：0 私密（仅自己可见），1 公开（所有用户可见），默认 1", example = "1")
+    private Integer isPublic;
 
     @Schema(description = "标签名称列表，最多 5 个", example = "[\"查询\",\"会话\"]")
     private List<String> tags;

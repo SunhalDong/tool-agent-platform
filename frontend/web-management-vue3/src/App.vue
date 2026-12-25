@@ -1,27 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { ChatDotRound, Connection, MagicStick, User } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const activeMenu = computed(() => (route.path.startsWith('/mcp') ? '/mcp' : route.path))
 const pageTitle = computed(() => (route.meta.title as string) || 'MCP 服务管理')
-
-// 演示身份（登录模块接入前的过渡方案）：
-// id=1 管理员 = 平台账号，其下 MCP 为「平台内置 / 基础 MCP」；
-// id=2 小王 = 普通用户，演示「用户 MCP」只能自己看到、自己管理。
-// 选择结果写入 localStorage，http.ts 会统一带到请求头 X-User-Id。
-const demoUsers = [
-  { id: 1, name: '管理员', role: '平台账号 · 平台内置 MCP', initial: '管' },
-  { id: 2, name: '小王', role: '普通用户 · 我的 MCP', initial: '王' },
-]
-const demoUserId = ref<number>(Number(localStorage.getItem('demoUserId') || '1'))
-const currentUser = computed(() => demoUsers.find((u) => u.id === demoUserId.value) ?? demoUsers[0]!)
-
-function switchDemoUser(value: number) {
-  localStorage.setItem('demoUserId', String(value))
-  window.location.reload()
-}
 </script>
 
 <template>
@@ -78,19 +62,11 @@ function switchDemoUser(value: number) {
           <div class="header-title">{{ pageTitle }}</div>
           <div class="header-sub">智能体开发与工具集成平台 / {{ pageTitle }}</div>
         </div>
-        <div class="header-right">
-          <div class="header-identity" title="登录模块接入前用于演示「平台内置 MCP」与「用户自己的 MCP」的权限隔离">
-            <span class="identity-label">演示身份</span>
-            <el-select :model-value="demoUserId" size="small" style="width: 116px" @change="switchDemoUser">
-              <el-option v-for="user in demoUsers" :key="user.id" :label="user.name" :value="user.id" />
-            </el-select>
-          </div>
-          <div class="header-user">
-            <el-avatar :size="30" class="header-avatar">{{ currentUser.initial }}</el-avatar>
-            <div class="header-user-info">
-              <span class="header-user-name">{{ currentUser.name }}</span>
-              <span class="header-user-role">{{ currentUser.role }}</span>
-            </div>
+        <div class="header-user">
+          <el-avatar :size="30" class="header-avatar">李</el-avatar>
+          <div class="header-user-info">
+            <span class="header-user-name">李奕乐</span>
+            <span class="header-user-role">平台用户 · MCP 服务管理</span>
           </div>
         </div>
       </el-header>
@@ -262,26 +238,6 @@ function switchDemoUser(value: number) {
   display: flex;
   align-items: center;
   gap: 9px;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.header-identity {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 16px;
-  border-right: 1px solid #e5e7eb;
-}
-
-.identity-label {
-  font-size: 12px;
-  color: #6b7280;
-  white-space: nowrap;
 }
 
 .header-avatar {

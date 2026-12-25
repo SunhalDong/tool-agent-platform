@@ -62,53 +62,59 @@ agent/
 
 ## MCP 服务管理模块（任务 3.1 / 3.2 / 3.3）
 
-由李奕乐负责。代码位于：
+由李奕乐负责。已按 **《需求文档（PRD）V1.0》** 与 **《接口规范》** 对齐，代码位于：
 
 | 端 | 位置 |
 | --- | --- |
-| 后端接口 | `backend/src/main/java/com/unionbigdata/teaching/controller/McpServerController.java`（`/api/v4/mcp-server/**`，按《接口规范》） |
+| 后端接口 | `backend/src/main/java/com/unionbigdata/teaching/controller/McpServerController.java`（`/api/v4/mcp-server/**`） |
 | 后端业务 | `service/IMcpServerService.java`、`service/impl/McpServerServiceImpl.java` |
-| MCP 客户端 | `mcp/McpClientService.java`（基于 `spring-ai-mcp` / MCP Java SDK 0.17.0，支持 STDIO、STREAMABLE_HTTP、SSE） |
+| MCP 客户端 | `mcp/McpClientService.java`（基于 `spring-ai-mcp` / MCP Java SDK 0.17.0，支持 STDIO、STREAMABLE_HTTP、SSE、cwd） |
 | 实体 / Mapper | `entity/McpServerEntity.java`、`ToolEntity.java`、`TagEntity.java`、`EntityTagEntity.java` 等 |
 | 前端页面 | `frontend/web-management-vue3/src/views/mcp/McpListView.vue`、`McpEditView.vue` |
 | 前端 API | `frontend/web-management-vue3/src/api/mcp.ts`、`http.ts` |
 | 演示 MCP 服务 | `tools/mcp-demo/server.js`（零依赖 Node 脚本，提供 3 个工具） |
 
-### 已实现功能
+### 已实现功能（按 PRD V1.0）
 
-- **3.1 列表查询**：分页、关键字（名称/简介）、标签名、状态筛选；每行展示标签、工具数、连接状态、启用状态、发布版本、「平台内置 / 我的」标记
-- **3.2 新建 / 编辑 / 删除 / 启停**：基础信息 + 传输方式对应连接配置（STDIO：命令/参数/环境变量；HTTP/SSE：地址）；标签最多 5 个；名称（同一用户下唯一）、URL、命令等校验。按 v3.1 约定，**删除 = 归档**：`status=2`、改名释放唯一键、解除 Agent 挂载与工具授权、停用工具，不物理删除服务行
-- **3.3 工具清单**：测试连接（`POST /api/v4/mcp-server/{id}/test`）、调用 MCP 服务 `tools/list` 同步到 `tool` 表（**规范接口：`GET /api/v4/mcp-server/{id}/tool/sync`**）、列表/编辑页展示工具名/描述/参数 Schema。编辑页可「获取工具清单」并核对
-- **发布版本（扩展）**：编辑页「发布版本」（`POST /api/v4/mcp-server/{id}/publish`，规范表未列、原型有），要求已同步至少 1 个启用工具；版本号从 1.0.0 起每次补丁位 +1，写入 `published_version` / `published_at`，列表名称旁显示 `v1.0.0`
-- **5.4 配合**：`GET /api/v4/mcp-server/option` 返回当前用户可用的启用服务（平台内置 + 我的）及其启用中的工具，供 Agent 编排页选择挂载
-- **用户上传自己的 MCP（轻量）**：新建页「从 MCP JSON 导入」——粘贴或选择 `.json` 文件，兼容 `mcpServers` 格式（`command/args/env` → STDIO；`url/type` → STREAMABLE_HTTP / SSE），可批量创建；示例见 `tools/mcp-demo/mcp-servers.example.json`
+- **5.2.1 MCP 服务列表（卡片视图）**
+  - 筛选：关键词搜索（名称/简介）、标签筛选、状态筛选（可用 / 异常 / 待检测）；分页
+  - 卡片字段：名称、状态（**处理中** = 正在测试/同步；**可用**；**异常**；待检测）、**公开/私密开关**、**拥有者**、**更新时间**、简介、标签、**外部应用关联数**（`agent_mcp` 中挂载该服务的 Agent 数）、工具数（点击看工具清单）、**服务使用**按钮、**更多操作**（测试连接 / 获取工具列表 / 查看工具清单 / 启用禁用 / 删除归档）
+  - 图例：`公开/私密` 通过 `is_public` 存储；`服务使用` 弹窗给出接入说明 + 可复制的 `mcpServers` 接入脚本
+- **5.2.2 MCP 服务创建 / 编辑**
+  - 左侧基础信息：**名称**（必填，英文字母/数字/下划线，≤15）、**简介**（必填，≤60）、**标签**（最多 5 个，可选已有/新建）、公开/私密
+  - 右侧：服务类型 = 外部服务；安装方式 = **JSON 配置**（`description / command / args / cwd / env`；HTTP/SSE 用 `url / type`；可选 `timeoutSeconds`）
+  - 顶部：取消、测试连接、**保存**、**发布版本**；新建页还有「从 MCP JSON 导入」
+  - 校验：名称规则、简介必填≤60、JSON 语法、command/url 必填、url 协议、`timeoutSeconds` 1~600、标签≤5；不合法返回 `400`
+  - 获取工具：`获取 MCP 工具列表` 按钮 / 抽屉里的 `刷新工具列表`
+- **5.2.3 MCP 工具列表**
+  - 展示工具名、描述、参数 Schema；支持刷新重新拉取（`GET /api/v4/mcp-server/{id}/tool/sync` 写入 `tool` 表）
+  - 工具与 MCP 服务关联正确入库（`tool.mcp_server_id`、`tool_code = MCP:{serverId}:{toolName}`、`tool_type = MCP`）
+  - Agent 编排可选：`GET /api/v4/mcp-server/option` 返回启用中的公开服务或自己的服务 + 其启用中的工具
+- **发布版本**：`POST /api/v4/mcp-server/{id}/publish`，要求已同步至少 1 个启用工具；版本号 1.0.0 起补丁位 +1，写入 `published_version / published_at`，卡片显示 `v1.0.0`
+- **删除 = 归档（v3.1）**：`status=2`、改名释放唯一键、解除 Agent 挂载与工具授权、停用工具，不物理删除服务行
+- **用户上传自己的 MCP**：新建页 JSON 配置支持粘贴 `mcpServers` 或选择 `.json` 文件批量导入（`command/args/cwd/env` → STDIO，`url/type` → STREAMABLE_HTTP / SSE）；示例见 `tools/mcp-demo/mcp-servers.example.json`
 
-### 基础 MCP 与用户 MCP（归属隔离）
+### 对 PRD 的对齐说明（相对 v3.1 的增补）
 
-不新增数据库字段，用 v3.1 已有的 `mcp_server.user_id` 区分两类服务：
+PRD V1.0 的 MCP 部分比 v3.1 多了三处要求，已做如下增补（**改了 SQL，需要团队同步**）：
 
-| | 基础 MCP（平台内置） | 用户 MCP |
-| --- | --- | --- |
-| 归属 | `user_id = 1`（平台管理员账号，`sql/seed.sql` 的 admin） | `user_id` = 当前普通用户（如 id=2 小王） |
-| 谁可见 | 所有用户 | 仅本人；其他用户的私有 MCP 在列表里**不会出现**，直接访问返回 `403` |
-| 谁可管理 | 平台账号（普通用户只读，可看工具、可被 Agent 挂载） | 本人（编辑 / 启停 / 测试 / 同步 / 发布 / 删除归档） |
-| 来源 | 平台预置/演示数据（会话查询服务、知识库检索服务等） | 用户通过表单或「MCP JSON 导入」接入 |
+| PRD 要求 | 实现方式 |
+| --- | --- |
+| **公开 / 私密**（5.2.1 验收：公开私密切换生效） | `mcp_server` 新增 `is_public TINYINT NOT NULL DEFAULT 1`（0 私密 / 1 公开）；接口 `PUT /api/v4/mcp-server/{id}/public?isPublic=1`；列表卡片开关；`/option` 返回“公开的或自己的”服务 |
+| **安装方式 JSON 配置的 `cwd`** | `mcp_server` 新增 `cwd VARCHAR(512)`；`McpServerSaveVO/VO`、JSON 导入/编辑器支持；`McpClientService` 继承 `StdioClientTransport` 覆写 `getProcessBuilder()` 设置子进程工作目录（已用 `args:["server.js"] + cwd:.../mcp-demo` 实测通过） |
+| **只做一类用户**（PRD 4 用户角色） | 去掉之前的“管理员 vs 普通用户”双身份/权限隔离；所有 MCP 归属平台用户（`X-User-Id` 缺省 1）；可见范围用公开/私密表达，不再有“平台内置 / 我的 MCP”Tab 与演示身份切换 |
+| **名称/简介约束** | 名称：必填，`^[A-Za-z0-9_]{1,15}$`；简介：必填，≤60（后端 `@Pattern/@NotBlank/@Size` + 前端表单校验）；注意这与 PPT 示例里的中文名“会话查询服务”冲突，**按 PRD 执行**，演示数据名称改为 `session_query`、`knowledge_base`、`report_stats` |
+| **外部应用关联数 / 拥有者 / 更新时间** | `McpServerVO` 增加 `ownerName`（`sys_user.nickname/username`）、`agentCount`（`agent_mcp` 计数）；卡片展示 |
+| **状态（处理中/可用/异常）** | 列表状态按 `health_status` 映射：`ok`→可用、`fail`→异常、空→待检测；正在测试/同步时前端显示「处理中」；状态筛选参数 `health=ok|fail|none`；原启用开关移到「更多操作」（`status` 仍用于运行时启用/禁用与归档） |
 
-接口行为：
-
-- `GET /page` 增加可选 `scope`：`all`（默认，平台内置 + 我的）、`mine`（我的）、`builtin`（平台内置）；**任何 scope 都不会返回别人的私有 MCP**
-- `McpServerVO` 增加计算字段 `builtin`（是否平台内置）、`editable`（当前用户是否可管理）
-- 详情/工具列表：不可见 → `403`；编辑/启停/删除/测试/同步/发布：非本人 → `403`（内置服务普通用户提示只读）
-- `GET /option`：只返回平台内置 + 当前用户自己的启用服务
-- 当前未接登录：请求头 `X-User-Id` 标识当前用户（缺省 1=管理员）；前端右上角「演示身份」可在 `管理员(1)` / `小王(2)` 间切换，带 `X-User-Id` 请求头；接入登录后只需替换前端身份来源与后端取当前用户的位置
+> 已有 v3.1 数据库升级：执行 `sql/migration_prd_mcp_columns.sql`（或直接用新的 `sql/init.sql` 重建）。
+> 本次 PRD 未要求修改 `agent_mcp` / `agent_tool`；授权白名单与对话调用仍按 v3.1 + 接口规范执行。
 
 ### 接口规范对齐（《接口规范.docx》）
 
-规范里的 MCP 接口与实现对照：
-
 | 功能 | 方法 + 路径 | 状态 |
 | --- | --- | --- |
-| 分页查询 | `GET /api/v4/mcp-server/page` | 一致（支持 keyword / tag / status） |
+| 分页查询 | `GET /api/v4/mcp-server/page` | 一致（支持 keyword / tag / health / status） |
 | 详情 | `GET /api/v4/mcp-server/{id}` | 一致 |
 | 新建 | `POST /api/v4/mcp-server` | 一致 |
 | 编辑 | `PUT /api/v4/mcp-server/{id}` | 一致 |
@@ -117,25 +123,25 @@ agent/
 | 同步工具 | `GET /api/v4/mcp-server/{id}/tool/sync` | 一致（注意是 GET） |
 | 选择 MCP 服务 | `GET /api/v4/mcp-server/option` | 一致 |
 
-扩展接口（规范表未列，前端展示/原型需要）：`GET /{id}/tool`（已入库工具列表）、`GET /tag`（标签候选）、`PUT /{id}/status`（启停）、`POST /{id}/publish`（发布版本）。
+扩展接口（规范表未列、PRD/前端需要）：`GET /{id}/tool`（已入库工具列表）、`GET /tag`（标签候选）、`PUT /{id}/status`（启停）、`PUT /{id}/public`（公开/私密切换）、`POST /{id}/publish`（发布版本）。
 
-业务错误码按规范：`400` 参数错误（含 `@Valid` 校验失败、JSON/路径/查询参数错误）→ `404` 服务不存在或已归档 → `409` 名称冲突 / 未同步工具就发布 → `1006` MCP Server 连接失败 → `500` 系统内部错误；演示用户不存在返回 `401`。错误码常量统一使用队友在 `common/Result.java` 中补充的 `*_CODE` 常量（如 `PARAM_ERROR_CODE`、`FORBIDDEN_CODE`、`MCP_CONNECT_FAIL_CODE`），全局异常处理 `GlobalExceptionHandler` 已同步。
+业务错误码按规范：`400` 参数错误（含 `@Valid` 校验失败、JSON/路径/查询参数错误）→ `404` 服务不存在或已归档 → `409` 名称冲突 / 未同步工具就发布 → `1006` MCP Server 连接失败 → `500` 系统内部错误；用户不存在返回 `401`。错误码常量统一使用队友在 `common/Result.java` 中补充的 `*_CODE` 常量（如 `PARAM_ERROR_CODE`、`MCP_CONNECT_FAIL_CODE`），全局异常处理 `GlobalExceptionHandler` 已同步。
 
 ### 本地验证步骤
 
-1. 建库建表 + 演示用户（MySQL 客户端依次执行，或用 `source`）：
-   - `sql/init.sql`（最新 **v3.1** 版，13 张表）
-   - `sql/seed.sql`（插入 `sys_user.id=1` 管理员 与 `id=2` 演示用户小王；MCP 服务的 `user_id` 外键需要）
+1. 建库建表 + 平台用户（MySQL 客户端依次执行，或用 `source`）：
+   - `sql/init.sql`（v3.1 + PRD 增补的 `is_public`、`cwd`，13 张表）
+   - 已有 v3.1 库：执行 `sql/migration_prd_mcp_columns.sql`
+   - `sql/seed.sql`（插入平台用户 `sys_user.id=1`）
 2. 启动后端：`cd backend` → `mvn spring-boot:run`（`/health` 的 db 为 UP）
-3. 启动前端：`cd frontend/web-management-vue3` → `npm run dev` → 打开 <http://localhost:5173>（自动进入 MCP 服务页）
+3. 启动前端：`cd frontend/web-management-vue3` → `npm run dev` → 打开 <http://localhost:5173>
 4. 启动演示 MCP 服务（两种方式任选）：
-   - STDIO：无需常驻，平台填启动命令 `node`，参数填 `tools/mcp-demo/server.js` 的**绝对路径**
-   - Streamable HTTP：`node tools/mcp-demo/server.js --http --port 9000`，平台填 `http://127.0.0.1:9000/mcp`
-5. 在页面右上角切换「演示身份」体验权限：管理员(1) 的 MCP 是平台内置、对小王只读；小王(2) 新建/导入的 MCP 只有他自己能看到和管理
-6. 新建页可用「从 MCP JSON 导入」粘贴/选择 `tools/mcp-demo/mcp-servers.example.json`；新建后 → 测试连接 → 获取工具清单 → 发布版本；接口调试见 `backend/requests.http` 第 13~28 条及权限示例
+   - STDIO：无需常驻，JSON 配置 `{"command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo"}`
+   - Streamable HTTP：`node tools/mcp-demo/server.js --http --port 9000`，JSON 配置 `{"url":"http://127.0.0.1:9000/mcp","type":"streamableHttp"}`
+5. 新建 MCP 服务（名称 `session_query`，简介 ≤60）→ 保存 → 测试连接 → 获取 MCP 工具列表 → 发布版本；列表可切换公开/私密、查看「服务使用」接入脚本
+6. 新建页「从 MCP JSON 导入」可选 `tools/mcp-demo/mcp-servers.example.json`；接口调试见 `backend/requests.http` 第 13~29 条
 
 > 说明：
-> - 数据库已对齐 **v3.1**（`agent_init_v3.1.sql`）：`mcp_server` 的 `(user_id, name)` 唯一；`status` 取 0 禁用 / 1 启用 / 2 已归档；`agent_mcp` 已移除 `enabled`；MCP 工具必须 `mcp_server_id` 非空，服务归档不删工具行。
-> - 项目尚未接入登录模块，请求头 `X-User-Id` 缺省为 `1`（平台管理员）；`id=2` 为演示用户小王；`user_id=1` 的服务视为平台内置；
-> - 原型里的「已公开」筛选按 v3.1 语义由「启用/禁用」状态筛选替代（v3.1 明确 status 只表达启用/禁用/归档，不表达草稿/发布流）；发布结果用 `published_version` 展示。
+> - 数据库基于 **v3.1**（`agent_init_v3.1.sql` + 队友提交 3d56b4a 的全局错误码常量），并按 PRD 增补 `mcp_server.is_public` 与 `mcp_server.cwd`。
+> - 项目尚未接入登录模块：请求头 `X-User-Id` 缺省为 `1`（平台用户）；PRD 只有一类用户，不做管理员/普通用户角色隔离。
 > - 前端 `src/api/http.ts` 的 baseURL 为同源空串，`src/api/mcp.ts` 直接写规范路径 `/api/v4/mcp-server/**`；开发环境由 `vite.config.ts` 把 `/api` 原样代理到 `http://localhost:8080`。

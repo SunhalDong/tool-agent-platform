@@ -14,14 +14,6 @@ const http = axios.create({
   timeout: 60_000,
 })
 
-// 演示身份（登录模块接入前的过渡）：localStorage 里存当前演示用户 ID，
-// 每次请求统一带请求头 X-User-Id（1=平台管理员，2=演示用户小王）。
-http.interceptors.request.use((config) => {
-  const demoUserId = localStorage.getItem('demoUserId') || '1'
-  config.headers.set('X-User-Id', demoUserId)
-  return config
-})
-
 /**
  * 统一请求方法：成功返回 content，失败抛出带中文提示的 Error。
  * 业务失败（code !== '200'）用后端 msg 提示；网络错误给出可操作的提示。

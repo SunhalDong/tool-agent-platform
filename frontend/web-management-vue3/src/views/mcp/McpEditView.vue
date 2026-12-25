@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElNotification, type FormInstance, type FormRules } from 'element-plus'
-import { ArrowLeft, Delete, Plus, Refresh, Upload } from '@element-plus/icons-vue'
+import { ArrowLeft, Refresh, Upload } from '@element-plus/icons-vue'
 import {
   createMcpServer,
   getMcpServer,
@@ -37,80 +37,46 @@ const syncingTools = ref(false)
 const publishing = ref(false)
 const toolsLoading = ref(false)
 const tools = ref<ToolItem[]>([])
-// 从 MCP 配置 JSON 导入（新建页）：粘贴 mcpServers 配置或选择 .json 文件
+const detail = ref<McpServer | null>(null)
+const formRef = ref<FormInstance>()
+const tagOptions = ref<TagItem[]>([])
+
+// 从 mcpServers JSON 导入（新建页的便捷入口）
 const importDialogVisible = ref(false)
 const importText = ref('')
 const importing = ref(false)
 const importFileRef = ref<HTMLInputElement | null>(null)
-const formRef = ref<FormInstance>()
-const tagOptions = ref<TagItem[]>([])
-const detail = ref<McpServer | null>(null)
 
-interface EnvRow {
-  key: string
-  value: string
-}
-
+// PRD：左侧基础信息（名称/简介/标签）+ 公开/私密；连接配置由右侧 JSON 配置维护
 const form = reactive<{
   name: string
   description: string
-  transportType: TransportType
-  url: string
-  command: string
-  args: string[]
-  envRows: EnvRow[]
-  timeoutSeconds: number
-  status: number
   tags: string[]
+  isPublic: number
 }>({
   name: '',
   description: '',
-  transportType: 'STDIO',
-  url: '',
-  command: '',
-  args: [],
-  envRows: [],
-  timeoutSeconds: 30,
-  status: 1,
   tags: [],
+  isPublic: 1,
 })
+
+// 安装方式 = JSON 配置：STDIO 用 command/args/cwd/env，HTTP/SSE 用 url/type；可选 timeoutSeconds
+const configText = ref('')
+const configError = ref('')
+
+const NAME_PATTERN = /^[A-Za-z0-9_]{1,15}$/
 
 const rules: FormRules = {
   name: [
     { required: true, message: '请输入服务名称', trigger: 'blur' },
-    { max: 100, message: '服务名称不能超过 100 个字符', trigger: 'blur' },
-  ],
-  transportType: [{ required: true, message: '请选择传输方式', trigger: 'change' }],
-  url: [
     {
       validator: (_rule, value: string, callback) => {
-        if (form.transportType === 'STDIO') {
-          callback()
-          return
-        }
-        const text = (value || '').trim()
-        if (!text) {
-          callback(new Error('请填写服务地址'))
-          return
-        }
-        if (!/^https?:\/\/\S+$/i.test(text)) {
-          callback(new Error('服务地址需以 http:// 或 https:// 开头'))
-          return
-        }
-        callback()
-      },
-      trigger: 'blur',
-    },
-  ],
-  command: [
-    {
-      validator: (_rule, value: string, callback) => {
-        if (form.transportType !== 'STDIO') {
-          callback()
-          return
-        }
         if (!(value || '').trim()) {
-          callback(new Error('请填写启动命令'))
+          callback(new Error('请输入服务名称'))
+          return
+        }
+        if (!NAME_PATTERN.test(value.trim())) {
+          callback(new Error('服务名称只能包含英文字母、数字、下划线，且不超过 15 个字符'))
           return
         }
         callback()
@@ -118,6 +84,20 @@ const rules: FormRules = {
       trigger: 'blur',
     },
   ],
+  description: [
+    { required: true, message: '请输入简介', trigger: 'blur' },
+    { max: 60, message: '简介不能超过 60 个字符', trigger: 'blur' },
+  ],
+}
+
+interface ParsedConfig {
+  transportType: TransportType
+  url: string | null
+  command: string | null
+  args: string[]
+  cwd: string | null
+  env: Record<string, string>
+  timeoutSeconds: number
 }
 
 function errMsg(e: unknown): string {
@@ -129,16 +109,10 @@ function formatTime(value: string | null | undefined): string {
   return value.replace('T', ' ').slice(0, 19)
 }
 
-function nowLocalString(): string {
-  const d = new Date()
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
 function healthLabel(health: string | null): string {
-  if (health === 'ok') return '连接正常'
-  if (health === 'fail') return '连接异常'
-  return '未测试'
+  if (health === 'ok') return '可用'
+  if (health === 'fail') return '异常'
+  return '待检测'
 }
 
 function healthType(health: string | null): 'success' | 'danger' | 'info' {
@@ -147,33 +121,78 @@ function healthType(health: string | null): 'success' | 'danger' | 'info' {
   return 'info'
 }
 
+/** 解析「安装方式 = JSON 配置」文本；支持 STDIO（command/args/cwd/env）与 HTTP/SSE（url/type） */
+function parseConfigText(text: string): ParsedConfig {
+  const raw: unknown = JSON.parse(text)
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('服务配置需为 JSON 对象')
+  }
+  const obj = raw as Record<string, unknown>
+  const url = typeof obj.url === 'string' ? obj.url.trim() : ''
+  const command = typeof obj.command === 'string' ? obj.command.trim() : ''
+  if (!url && !command) {
+    throw new Error('JSON 配置需包含 command（STDIO）或 url（HTTP/SSE）')
+  }
+  if (url && !/^https?:\/\/\S+$/i.test(url)) {
+    throw new Error('url 需以 http:// 或 https:// 开头')
+  }
+  const typeRaw = String(obj.type ?? obj.transportType ?? '').toLowerCase()
+  const transportType: TransportType = url ? (typeRaw.includes('sse') ? 'SSE' : 'STREAMABLE_HTTP') : 'STDIO'
+
+  const args = Array.isArray(obj.args) ? obj.args.map((a) => String(a)).filter((a) => a.trim() !== '') : []
+  const cwd = typeof obj.cwd === 'string' && obj.cwd.trim() ? obj.cwd.trim() : null
+  const env: Record<string, string> = {}
+  if (obj.env && typeof obj.env === 'object' && !Array.isArray(obj.env)) {
+    for (const [k, v] of Object.entries(obj.env as Record<string, unknown>)) {
+      if (k.trim()) env[k.trim()] = v === null || v === undefined ? '' : String(v)
+    }
+  }
+  let timeoutSeconds = 30
+  if (obj.timeoutSeconds !== undefined && obj.timeoutSeconds !== null) {
+    const n = Number(obj.timeoutSeconds)
+    if (!Number.isFinite(n) || n < 1 || n > 600) {
+      throw new Error('timeoutSeconds 需在 1~600 秒之间')
+    }
+    timeoutSeconds = Math.floor(n)
+  }
+  return { transportType, url: url || null, command: url ? null : command, args, cwd: url ? null : cwd, env, timeoutSeconds }
+}
+
+/** 把服务当前配置转成 JSON 文本放回编辑器 */
+function configFromServer(server: McpServer): string {
+  const obj: Record<string, unknown> = {}
+  if (server.transportType === 'STDIO') {
+    obj.command = server.command ?? ''
+    if (server.args?.length) obj.args = server.args
+    if (server.cwd) obj.cwd = server.cwd
+    if (server.env && Object.keys(server.env).length > 0) obj.env = server.env
+  } else {
+    obj.url = server.url ?? ''
+    obj.type = server.transportType === 'SSE' ? 'sse' : 'streamableHttp'
+  }
+  if (server.timeoutSeconds && server.timeoutSeconds !== 30) obj.timeoutSeconds = server.timeoutSeconds
+  return JSON.stringify(obj, null, 2)
+}
+
 function resetForm() {
   form.name = ''
   form.description = ''
-  form.transportType = 'STDIO'
-  form.url = ''
-  form.command = ''
-  form.args = []
-  form.envRows = []
-  form.timeoutSeconds = 30
-  form.status = 1
   form.tags = []
-  detail.value = null
+  form.isPublic = 1
+  configText.value = ''
+  configError.value = ''
   tools.value = []
+  detail.value = null
   formRef.value?.clearValidate()
 }
 
 function fillForm(server: McpServer) {
   form.name = server.name
   form.description = server.description ?? ''
-  form.transportType = server.transportType
-  form.url = server.url ?? ''
-  form.command = server.command ?? ''
-  form.args = Array.isArray(server.args) && server.args.length ? [...server.args] : []
-  form.envRows = Object.entries(server.env ?? {}).map(([key, value]) => ({ key, value }))
-  form.timeoutSeconds = server.timeoutSeconds ?? 30
-  form.status = server.status
   form.tags = [...(server.tags ?? [])]
+  form.isPublic = server.isPublic ?? 1
+  configText.value = configFromServer(server)
+  configError.value = ''
 }
 
 async function loadTags() {
@@ -201,11 +220,6 @@ async function loadDetail() {
   loading.value = true
   try {
     const server = await getMcpServer(id.value)
-    if (!server.editable) {
-      ElMessage.warning('该 MCP 服务为平台内置服务，当前身份只读，不能编辑')
-      router.replace('/mcp')
-      return
-    }
     detail.value = server
     fillForm(server)
     formRef.value?.clearValidate()
@@ -218,17 +232,16 @@ async function loadDetail() {
   }
 }
 
-/** 获取工具清单：调用 MCP 服务 tools/list 并写入 tool 表 */
+/** 获取 MCP 工具列表：调用 MCP 服务 tools/list 并写入 tool 表 */
 async function onSyncTools() {
   if (id.value === null) {
-    ElMessage.warning('请先保存服务，再获取工具清单')
+    ElMessage.warning('请先保存服务，再获取 MCP 工具列表')
     return
   }
   syncingTools.value = true
   try {
     const list = await syncMcpTools(id.value)
     tools.value = list
-    // 只刷新详情元信息，不回填表单，避免丢掉还没保存的表单修改
     try {
       detail.value = await getMcpServer(id.value)
     } catch {
@@ -267,11 +280,7 @@ async function onPublish() {
   }
 }
 
-function onTransportChange() {
-  formRef.value?.clearValidate(['url', 'command'])
-}
-
-// ==================== 从 MCP 配置 JSON 导入（“用户上传自己的 MCP”轻量入口） ====================
+// ==================== 从 mcpServers JSON 导入（新建页便捷入口） ====================
 
 function openImportDialog() {
   importText.value = ''
@@ -321,42 +330,42 @@ function parseMcpConfig(text: string): McpServerSave[] {
 
   return entries.map(({ key, value }) => {
     const name = String(value.name ?? key ?? '').trim()
-    if (!name) throw new Error('MCP 服务缺少名称')
+    if (!NAME_PATTERN.test(name)) {
+      throw new Error(`服务名称「${name}」不符合规则：只能用英文字母、数字、下划线，且不超过 15 个字符`)
+    }
     const url = typeof value.url === 'string' ? value.url.trim() : ''
     const typeRaw = String(value.type ?? value.transportType ?? value.transport ?? '').toLowerCase()
     const command = typeof value.command === 'string' ? value.command.trim() : ''
     if (!url && !command) throw new Error(`服务「${name}」缺少 command 或 url`)
     if (url && !/^https?:\/\//i.test(url)) throw new Error(`服务「${name}」的 url 需以 http:// 或 https:// 开头`)
 
-    const transportType: TransportType = url
-      ? typeRaw.includes('sse')
-        ? 'SSE'
-        : 'STREAMABLE_HTTP'
-      : 'STDIO'
+    const transportType: TransportType = url ? (typeRaw.includes('sse') ? 'SSE' : 'STREAMABLE_HTTP') : 'STDIO'
     const args = Array.isArray(value.args) ? value.args.map((a) => String(a)) : []
+    const cwd = typeof value.cwd === 'string' && value.cwd.trim() ? value.cwd.trim() : null
     const env: Record<string, string> = {}
     if (value.env && typeof value.env === 'object' && !Array.isArray(value.env)) {
       for (const [k, v] of Object.entries(value.env as Record<string, unknown>)) {
         if (k.trim()) env[k.trim()] = v === null || v === undefined ? '' : String(v)
       }
     }
+    const rawDesc = typeof value.description === 'string' && value.description.trim() ? value.description.trim() : '从 MCP 配置 JSON 导入'
+    const description = rawDesc.length > 60 ? rawDesc.slice(0, 60) : rawDesc
     const tags = Array.isArray(value.tags)
       ? value.tags.map((t) => String(t)).filter(Boolean).slice(0, 5)
       : ['导入']
 
     return {
       name,
-      description:
-        typeof value.description === 'string' && value.description.trim()
-          ? value.description.trim()
-          : '从 MCP 配置 JSON 导入',
+      description,
       transportType,
       url: url || null,
       command: url ? null : command,
       args: url ? null : args,
+      cwd: url ? null : cwd,
       env: url ? null : Object.keys(env).length > 0 ? env : null,
       timeoutSeconds: 30,
       status: 1,
+      isPublic: value.isPublic === 0 ? 0 : 1,
       tags,
     } satisfies McpServerSave
   })
@@ -403,22 +412,19 @@ async function confirmImport() {
 }
 
 function buildPayload(): McpServerSave {
-  const isStdio = form.transportType === 'STDIO'
-  const env: Record<string, string> = {}
-  for (const row of form.envRows) {
-    const key = row.key.trim()
-    if (key) env[key] = row.value
-  }
+  const cfg = parseConfigText(configText.value)
   return {
     name: form.name.trim(),
-    description: form.description.trim() || null,
-    transportType: form.transportType,
-    url: isStdio ? null : form.url.trim(),
-    command: isStdio ? form.command.trim() : null,
-    args: isStdio ? form.args.map((a) => a ?? '').filter((a) => a.trim() !== '') : null,
-    env: isStdio && Object.keys(env).length > 0 ? env : null,
-    timeoutSeconds: form.timeoutSeconds,
-    status: form.status,
+    description: form.description.trim(),
+    transportType: cfg.transportType,
+    url: cfg.url,
+    command: cfg.command,
+    args: cfg.args,
+    cwd: cfg.cwd,
+    env: cfg.env,
+    timeoutSeconds: cfg.timeoutSeconds,
+    status: detail.value?.status ?? 1,
+    isPublic: form.isPublic,
     tags: form.tags.map((t) => t.trim()).filter(Boolean),
   }
 }
@@ -430,16 +436,24 @@ async function onSubmit() {
   } catch {
     return
   }
+  let payload: McpServerSave
+  try {
+    payload = buildPayload()
+    configError.value = ''
+  } catch (e) {
+    configError.value = '服务配置 JSON 解析失败：' + errMsg(e)
+    ElMessage.error(configError.value)
+    return
+  }
   saving.value = true
   try {
-    const payload = buildPayload()
     if (isEdit.value && id.value !== null) {
       await updateMcpServer(id.value, payload)
       ElMessage.success('保存成功')
       await loadDetail()
     } else {
       const newId = await createMcpServer(payload)
-      ElMessage.success('创建成功，可以点击「测试连接」验证服务')
+      ElMessage.success('保存成功，可以点击「测试连接」「获取 MCP 工具列表」')
       await router.replace(`/mcp/${newId}/edit`)
     }
   } catch (e) {
@@ -464,13 +478,12 @@ async function onTest() {
     ElNotification({
       type: 'success',
       title: '连接成功',
-      message: `${result.message}（耗时 ${result.latencyMs} ms），可点击下方「获取工具清单」将工具写入工具表`,
+      message: `${result.message}（耗时 ${result.latencyMs} ms），可点击「获取 MCP 工具列表」将工具写入工具表`,
     })
   } catch (e) {
-    // 规范：连接失败返回业务码 1006，request 会抛出带 msg 的 Error
     if (detail.value) {
       detail.value.healthStatus = 'fail'
-      detail.value.lastCheckedAt = nowLocalString()
+      detail.value.lastCheckedAt = new Date().toISOString().slice(0, 19)
     }
     ElNotification({
       type: 'error',
@@ -486,6 +499,13 @@ async function onTest() {
 function goBack() {
   router.push('/mcp')
 }
+
+watch(
+  () => configText.value,
+  () => {
+    if (configError.value) configError.value = ''
+  },
+)
 
 watch(
   () => route.params.id,
@@ -515,19 +535,23 @@ onMounted(() => {
         </el-button>
         <h1 class="page-title">{{ isEdit ? '编辑 MCP 服务' : '新建 MCP 服务' }}</h1>
         <p class="page-subtitle">
-          填写服务名称与连接配置；保存后点击「测试连接」验证连通性，再到下方「工具清单与发布」获取工具清单并发布版本。
+          PRD：基础信息（名称 / 简介 / 标签）+ 安装方式 JSON 配置；保存后点击「测试连接」「获取 MCP 工具列表」，核对后发布版本。
         </p>
         <div v-if="isEdit && detail" class="meta-strip">
-          <el-tag size="small" :type="healthType(detail.healthStatus)" effect="light" round>
-            连接状态：{{ healthLabel(detail.healthStatus) }}
+          <el-tag size="small" :type="healthType(detail.healthStatus)" effect="light" round disable-transitions>
+            状态：{{ healthLabel(detail.healthStatus) }}
           </el-tag>
           <span class="meta-item">最近检查：{{ formatTime(detail.lastCheckedAt) }}</span>
           <span class="meta-item">已入库工具：{{ detail.toolCount }} 个</span>
           <span class="meta-item">最近同步：{{ formatTime(detail.toolsSyncedAt) }}</span>
         </div>
       </div>
-      <div v-if="!isEdit" class="header-actions">
-        <el-button :icon="Upload" @click="openImportDialog">从 MCP JSON 导入</el-button>
+      <div class="header-actions">
+        <el-button @click="goBack">取消</el-button>
+        <el-button v-if="isEdit" :loading="testing" @click="onTest">测试连接</el-button>
+        <el-button type="primary" :loading="saving" @click="onSubmit">保存</el-button>
+        <el-button v-if="isEdit" type="success" :loading="publishing" @click="onPublish">发布版本</el-button>
+        <el-button v-if="!isEdit" :icon="Upload" @click="openImportDialog">从 MCP JSON 导入</el-button>
       </div>
     </div>
 
@@ -537,8 +561,8 @@ onMounted(() => {
       type="info"
       :closable="false"
       show-icon
-      title="没有现成的 MCP 服务？仓库自带一个演示服务可用于测试"
-      description="tools/mcp-demo/server.js：STDIO 方式 → 启动命令填 node，启动参数填该文件的绝对路径；或执行 node tools/mcp-demo/server.js --http --port 9000 后，用 STREAMABLE_HTTP 方式填 http://127.0.0.1:9000/mcp。"
+      title="服务配置 JSON 示例（仓库自带演示 MCP 服务）"
+      description='STDIO：{"command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo","env":{"DEMO_MODE":"1"}}；HTTP：{"url":"http://127.0.0.1:9000/mcp","type":"streamableHttp"}。也可从 mcpServers JSON 批量导入。'
     />
 
     <el-form
@@ -555,13 +579,14 @@ onMounted(() => {
           基础信息
         </div>
 
-        <el-form-item label="服务名称" prop="name">
+        <el-form-item label="名称" prop="name">
           <el-input
             v-model="form.name"
-            maxlength="100"
+            maxlength="15"
             show-word-limit
-            placeholder="例如：会话查询服务"
+            placeholder="英文/数字/下划线，≤15，例如：session_query"
           />
+          <div class="field-hint">PRD 约束：必填，只能包含英文字母、数字、下划线，最长 15 个字符。</div>
         </el-form-item>
 
         <el-form-item label="简介" prop="description">
@@ -569,9 +594,9 @@ onMounted(() => {
             v-model="form.description"
             type="textarea"
             :rows="2"
-            maxlength="500"
+            maxlength="60"
             show-word-limit
-            placeholder="一句话说明这个服务能做什么，例如：获取当前会话的历史消息"
+            placeholder="必填，≤60，例如：获取当前会话的历史消息"
           />
         </el-form-item>
 
@@ -588,13 +613,12 @@ onMounted(() => {
           >
             <el-option v-for="tag in tagOptions" :key="tag.id" :label="tag.name" :value="tag.name" />
           </el-select>
-          <div class="field-hint">标签用于列表筛选，也可以给 Agent / Skill 共用。</div>
         </el-form-item>
 
-        <el-form-item label="状态">
-          <el-switch v-model="form.status" :active-value="1" :inactive-value="0" />
+        <el-form-item label="公开 / 私密">
+          <el-switch v-model="form.isPublic" :active-value="1" :inactive-value="0" />
           <span class="inline-hint">
-            {{ form.status === 1 ? '启用：Agent 编排页可选择挂载该服务' : '禁用：Agent 编排页将不再显示该服务' }}
+            {{ form.isPublic === 1 ? '公开：所有用户可见、可被 Agent 挂载' : '私密：仅自己可见' }}
           </span>
         </el-form-item>
       </div>
@@ -602,120 +626,39 @@ onMounted(() => {
       <div class="panel form-card">
         <div class="card-title">
           <span class="card-index">02</span>
-          连接配置
-          <span class="card-title-hint">连接配置只在这里保存一份，服务下的工具共享它</span>
+          服务配置
+          <span class="card-title-hint">服务类型：外部服务 · 安装方式：JSON 配置</span>
         </div>
 
-        <el-form-item label="传输方式" prop="transportType">
-          <el-radio-group v-model="form.transportType" @change="onTransportChange">
-            <el-radio-button value="STDIO">STDIO（本地进程）</el-radio-button>
-            <el-radio-button value="STREAMABLE_HTTP">STREAMABLE_HTTP</el-radio-button>
-            <el-radio-button value="SSE">SSE</el-radio-button>
-          </el-radio-group>
-          <div class="field-hint">
-            STDIO：由后端启动本地子进程，通过标准输入输出通信；STREAMABLE_HTTP / SSE：连接远程 HTTP 服务。
-          </div>
-        </el-form-item>
+        <div class="config-tags">
+          <span class="config-pill">服务类型：外部服务</span>
+          <span class="config-pill">安装方式：JSON 配置</span>
+          <span class="config-pill">字段：description / command / args / cwd / env</span>
+        </div>
 
-        <!-- STDIO 连接配置 -->
-        <template v-if="form.transportType === 'STDIO'">
-          <el-form-item label="启动命令" prop="command">
-            <el-input
-              v-model="form.command"
-              placeholder="例如：node 或 C:\Program Files\nodejs\node.exe"
-            />
-            <div class="field-hint">后端用这个命令启动 MCP 服务子进程；后端所在环境的 PATH 需能找到该命令。</div>
-          </el-form-item>
-
-          <el-form-item label="启动参数 args">
-            <div class="kv-list">
-              <div v-for="(_, index) in form.args" :key="index" class="kv-row">
-                <el-input
-                  v-model="form.args[index]"
-                  placeholder="例如：E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"
-                />
-                <el-button
-                  :icon="Delete"
-                  circle
-                  plain
-                  type="danger"
-                  title="删除该参数"
-                  @click="form.args.splice(index, 1)"
-                />
-              </div>
-              <div>
-                <el-button plain size="small" :icon="Plus" @click="form.args.push('')">
-                  添加参数
-                </el-button>
-              </div>
-            </div>
-            <div class="field-hint">每个参数一行，按顺序传给启动命令。</div>
-          </el-form-item>
-
-          <el-form-item label="环境变量 env">
-            <div class="kv-list">
-              <div v-for="(row, index) in form.envRows" :key="index" class="kv-row env-row">
-                <el-input v-model="row.key" placeholder="变量名" />
-                <el-input v-model="row.value" placeholder="变量值" />
-                <el-button
-                  :icon="Delete"
-                  circle
-                  plain
-                  type="danger"
-                  title="删除该环境变量"
-                  @click="form.envRows.splice(index, 1)"
-                />
-              </div>
-              <div>
-                <el-button plain size="small" :icon="Plus" @click="form.envRows.push({ key: '', value: '' })">
-                  添加环境变量
-                </el-button>
-              </div>
-            </div>
-            <div class="field-hint">可选；敏感凭证不要写死在参数里，可在这里用环境变量传入。</div>
-          </el-form-item>
-        </template>
-
-        <!-- HTTP / SSE 连接配置 -->
-        <template v-else>
-          <el-form-item label="服务地址" prop="url">
-            <el-input
-              v-model="form.url"
-              :placeholder="
-                form.transportType === 'SSE'
-                  ? '例如：http://127.0.0.1:9000/sse'
-                  : '例如：http://127.0.0.1:9000/mcp'
-              "
-            />
-            <div class="field-hint">
-              {{
-                form.transportType === 'SSE'
-                  ? 'MCP SSE 端点；只填到主机端口（如 http://127.0.0.1:9000）时默认使用 /sse。'
-                  : 'MCP Streamable HTTP 端点；只填到主机端口（如 http://127.0.0.1:9000）时默认使用 /mcp。'
-              }}
-            </div>
-          </el-form-item>
-        </template>
-
-        <el-form-item label="超时秒数" prop="timeoutSeconds">
-          <el-input-number
-            v-model="form.timeoutSeconds"
-            :min="1"
-            :max="600"
-            :step="5"
-            controls-position="right"
-            style="width: 160px"
+        <el-form-item label="MCP 服务配置（JSON）">
+          <el-input
+            v-model="configText"
+            type="textarea"
+            :rows="11"
+            class="mono config-editor"
+            resize="vertical"
+            :placeholder="`{\n  &quot;command&quot;: &quot;node&quot;,\n  &quot;args&quot;: [&quot;server.js&quot;],\n  &quot;cwd&quot;: &quot;E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo&quot;,\n  &quot;env&quot;: { &quot;DEMO_MODE&quot;: &quot;1&quot; }\n}`"
           />
-          <span class="inline-hint">连接与 tools/list 调用的超时时间，默认 30 秒</span>
+          <div class="field-hint">
+            STDIO：`command`（必填）、`args`、`cwd`、`env`；HTTP/SSE：`url`（必填）、`type`（`sse` / `streamableHttp`）；可选
+            `timeoutSeconds`（默认 30）。提交前请保证 JSON 格式正确。
+          </div>
+          <div v-if="configError" class="config-error">{{ configError }}</div>
         </el-form-item>
       </div>
 
-      <!-- 编辑已有服务时：获取工具清单、核对并发布版本（对应原型「获取 → 核对并发布」） -->
+      <!-- 编辑已有服务时：获取 MCP 工具列表、核对并发布版本 -->
       <div v-if="isEdit" class="panel form-card">
         <div class="card-title">
           <span class="card-index">03</span>
-          工具清单与发布
-          <span class="card-title-hint">先获取工具清单并核对，再发布版本（发布后列表会显示版本号）</span>
+          MCP 工具列表与发布
+          <span class="card-title-hint">先获取工具列表并核对，再发布版本</span>
         </div>
 
         <div class="tool-toolbar">
@@ -736,9 +679,8 @@ onMounted(() => {
           </div>
           <div class="tool-toolbar-right">
             <el-button :icon="Refresh" :loading="syncingTools" @click="onSyncTools">
-              获取工具清单
+              获取 MCP 工具列表
             </el-button>
-            <el-button type="primary" :loading="publishing" @click="onPublish">发布版本</el-button>
           </div>
         </div>
 
@@ -746,7 +688,7 @@ onMounted(() => {
           <el-empty
             v-if="!toolsLoading && tools.length === 0"
             :image-size="70"
-            description="还没有工具：点击「获取工具清单」从 MCP 服务拉取 tools/list"
+            description="还没有工具：点击「获取 MCP 工具列表」从 MCP 服务拉取 tools/list"
           />
           <div v-for="tool in tools" :key="tool.id" class="edit-tool-item">
             <div class="edit-tool-head">
@@ -770,23 +712,15 @@ onMounted(() => {
           </div>
         </div>
       </div>
-
-      <div class="form-footer">
-        <el-button @click="goBack">取消</el-button>
-        <el-button v-if="isEdit" :loading="testing" @click="onTest">测试连接</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">
-          {{ isEdit ? '保存修改' : '创建服务' }}
-        </el-button>
-      </div>
     </el-form>
 
-    <!-- 从 MCP 配置 JSON 导入弹窗（新建页） -->
-    <el-dialog v-model="importDialogVisible" title="从 MCP 配置 JSON 导入" width="700px" destroy-on-close>
+    <!-- 从 mcpServers JSON 导入弹窗（新建页） -->
+    <el-dialog v-model="importDialogVisible" title="从 MCP JSON 导入" width="700px" destroy-on-close>
       <div class="import-body">
         <p class="import-desc">
-          支持粘贴 <span class="mono">mcpServers</span> 格式的配置，或选择本地
-          <span class="mono">.json</span> 文件：支持 <span class="mono">command / args / env</span>（STDIO）与
-          <span class="mono">url / type</span>（HTTP / SSE），可一次导入多个服务。导入后归属当前身份（我的 MCP）。
+          支持粘贴 <span class="mono">mcpServers</span> 格式的配置（如外部客户端里的配置），或选择本地
+          <span class="mono">.json</span> 文件：支持 <span class="mono">command / args / cwd / env</span>（STDIO）与
+          <span class="mono">url / type</span>（HTTP / SSE），可一次导入多个服务。名称需为英文/数字/下划线 ≤15，简介 ≤60。
         </p>
         <el-input
           v-model="importText"
@@ -794,7 +728,7 @@ onMounted(() => {
           :rows="10"
           class="mono"
           resize="vertical"
-          placeholder='{"mcpServers":{"我的查询服务":{"command":"node","args":["E:/.../server.js"],"env":{"KEY":"value"}},"我的知识库服务":{"url":"http://127.0.0.1:9000/mcp","type":"streamableHttp"}}}'
+          placeholder='{"mcpServers":{"query_demo":{"description":"我的查询服务","command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo"}}}'
         />
         <div class="import-actions">
           <el-button :icon="Upload" @click="triggerImportFile">选择 .json 文件</el-button>
@@ -820,41 +754,13 @@ onMounted(() => {
 
 <style scoped>
 .edit-wrap {
-  max-width: 940px;
+  max-width: 980px;
 }
 
 .back-link {
   padding: 0;
   margin-bottom: 10px;
   font-size: 13px;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding-top: 24px;
-}
-
-.import-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.import-desc {
-  margin: 0;
-  color: #6b7280;
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.import-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .meta-strip {
@@ -872,6 +778,15 @@ onMounted(() => {
   background: #eef1f8;
   border-radius: 20px;
   line-height: 22px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 24px;
 }
 
 .demo-tip {
@@ -932,21 +847,34 @@ onMounted(() => {
   color: #9ca3af;
 }
 
-.kv-list {
+.config-tags {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
-.kv-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.config-pill {
+  font-size: 12px;
+  color: #4b5563;
+  background: #f3f5fa;
+  border: 1px solid #e7eaf3;
+  border-radius: 20px;
+  padding: 3px 10px;
 }
 
-.env-row :deep(.el-input) {
-  flex: 1;
+.config-editor :deep(textarea) {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: #fbfcfe;
+}
+
+.config-error {
+  margin-top: 6px;
+  color: #f56c6c;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .tool-toolbar {
@@ -1029,11 +957,24 @@ onMounted(() => {
   word-break: break-word;
 }
 
-.form-footer {
+.import-body {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 4px 0 24px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.import-desc {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.import-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .form-card :deep(.el-form-item) {

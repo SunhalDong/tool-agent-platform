@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { ArrowDown, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import {
   deleteMcpServer,
   listMcpTags,
@@ -10,6 +10,7 @@ import {
   pageMcpServers,
   syncMcpTools,
   testMcpConnection,
+  updateMcpServerPublic,
   updateMcpServerStatus,
   type McpServer,
   type TagItem,
@@ -29,21 +30,20 @@ const query = reactive<{
   size: number
   keyword: string
   tag: string
-  status: number | ''
-  scope: 'all' | 'mine' | 'builtin'
+  health: '' | 'ok' | 'fail' | 'none'
 }>({
   page: 1,
-  size: 10,
+  size: 9,
   keyword: '',
   tag: '',
-  status: '',
-  scope: 'all',
+  health: '',
 })
 
-// 行内操作 loading 状态
+// 行内操作 loading 状态（同时用于「处理中」状态展示）
 const togglingId = ref<number | null>(null)
 const testingId = ref<number | null>(null)
 const syncingId = ref<number | null>(null)
+const publicChangingId = ref<number | null>(null)
 
 // 工具清单抽屉
 const drawerVisible = ref(false)
@@ -51,6 +51,26 @@ const drawerServer = ref<McpServer | null>(null)
 const currentTools = ref<ToolItem[]>([])
 const toolsLoading = ref(false)
 const drawerSyncing = ref(false)
+
+// 服务使用（接入说明）弹窗
+const usageVisible = ref(false)
+const usageServer = ref<McpServer | null>(null)
+
+const usageConfigText = computed(() => {
+  const row = usageServer.value
+  if (!row) return ''
+  const entry: Record<string, unknown> = {}
+  if (row.transportType === 'STDIO') {
+    entry.command = row.command || ''
+    if (row.args?.length) entry.args = row.args
+    if (row.cwd) entry.cwd = row.cwd
+    if (row.env && Object.keys(row.env).length) entry.env = row.env
+  } else {
+    entry.url = row.url || ''
+    entry.type = row.transportType === 'SSE' ? 'sse' : 'streamableHttp'
+  }
+  return JSON.stringify({ mcpServers: { [row.name]: entry } }, null, 2)
+})
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
@@ -68,21 +88,19 @@ function nowLocalString(): string {
 }
 
 function transportLabel(type: TransportType): string {
-  if (type === 'STREAMABLE_HTTP') return 'HTTP'
+  if (type === 'STREAMABLE_HTTP') return 'Streamable HTTP'
   if (type === 'SSE') return 'SSE'
   return 'STDIO'
 }
 
-function transportTagType(type: TransportType): 'primary' | 'success' | 'warning' {
-  if (type === 'STREAMABLE_HTTP') return 'success'
-  if (type === 'SSE') return 'warning'
-  return 'primary'
-}
-
-function healthMeta(health: string | null): { label: string; type: 'success' | 'danger' | 'info' } {
-  if (health === 'ok') return { label: '连接正常', type: 'success' }
-  if (health === 'fail') return { label: '连接异常', type: 'danger' }
-  return { label: '未测试', type: 'info' }
+/** PRD 状态：处理中 / 可用 / 异常（未测试显示待检测） */
+function statusMeta(row: McpServer): { label: string; type: 'success' | 'danger' | 'warning' | 'info' } {
+  if (testingId.value === row.id || syncingId.value === row.id) {
+    return { label: '处理中', type: 'warning' }
+  }
+  if (row.healthStatus === 'ok') return { label: '可用', type: 'success' }
+  if (row.healthStatus === 'fail') return { label: '异常', type: 'danger' }
+  return { label: '待检测', type: 'info' }
 }
 
 async function loadList() {
@@ -93,8 +111,7 @@ async function loadList() {
       size: query.size,
       keyword: query.keyword.trim() || undefined,
       tag: query.tag || undefined,
-      status: query.status === '' ? undefined : Number(query.status),
-      scope: query.scope,
+      health: query.health || undefined,
     })
     list.value = data.records
     total.value = data.total
@@ -118,15 +135,10 @@ function onSearch() {
   loadList()
 }
 
-function onScopeChange() {
-  query.page = 1
-  loadList()
-}
-
 function onReset() {
   query.keyword = ''
   query.tag = ''
-  query.status = ''
+  query.health = ''
   query.page = 1
   loadList()
 }
@@ -164,6 +176,20 @@ async function onToggleStatus(row: McpServer) {
   }
 }
 
+async function onTogglePublic(row: McpServer) {
+  const next = row.isPublic === 1 ? 0 : 1
+  publicChangingId.value = row.id
+  try {
+    await updateMcpServerPublic(row.id, next)
+    row.isPublic = next
+    ElMessage.success(next === 1 ? `「${row.name}」已设为公开` : `「${row.name}」已设为私密`)
+  } catch (e) {
+    ElMessage.error(errMsg(e))
+  } finally {
+    publicChangingId.value = null
+  }
+}
+
 async function onTest(row: McpServer) {
   testingId.value = row.id
   try {
@@ -196,7 +222,7 @@ async function onSync(row: McpServer) {
     const tools = await syncMcpTools(row.id)
     row.toolCount = tools.length
     row.healthStatus = 'ok'
-    ElMessage.success(`「${row.name}」同步成功，共 ${tools.length} 个工具`)
+    ElMessage.success(`「${row.name}」获取工具成功，共 ${tools.length} 个工具`)
     drawerServer.value = row
     currentTools.value = tools
     drawerVisible.value = true
@@ -231,12 +257,54 @@ async function onDrawerSync() {
     currentTools.value = tools
     server.toolCount = tools.length
     server.healthStatus = 'ok'
-    ElMessage.success(`同步成功，共 ${tools.length} 个工具`)
+    ElMessage.success(`获取工具成功，共 ${tools.length} 个工具`)
   } catch (e) {
     server.healthStatus = 'fail'
     ElMessage.error(errMsg(e))
   } finally {
     drawerSyncing.value = false
+  }
+}
+
+function onUse(row: McpServer) {
+  usageServer.value = row
+  usageVisible.value = true
+}
+
+async function copyUsageConfig() {
+  const text = usageConfigText.value
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('已复制接入脚本')
+  } catch {
+    try {
+      const textarea = document.createElement('textarea')
+      textarea.value = text
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+      ElMessage.success('已复制接入脚本')
+    } catch {
+      ElMessage.error('复制失败，请手动选择文本复制')
+    }
+  }
+}
+
+async function onMore(command: string | number | object, row: McpServer) {
+  const cmd = String(command)
+  if (cmd === 'test') {
+    await onTest(row)
+  } else if (cmd === 'sync') {
+    await onSync(row)
+  } else if (cmd === 'tools') {
+    await onOpenTools(row)
+  } else if (cmd === 'toggle') {
+    await onToggleStatus(row)
+  } else if (cmd === 'delete') {
+    await onDelete(row)
   }
 }
 
@@ -275,7 +343,7 @@ onMounted(() => {
       <div>
         <h1 class="page-title">MCP 服务管理</h1>
         <p class="page-subtitle">
-          登记按 MCP 协议提供工具包的外部服务，测试连接并获取工具清单，供 Agent 挂载使用。
+          登记外部 MCP 服务（JSON 配置），连接获取工具清单并入库，供 Agent 编排挂载与调用。
         </p>
       </div>
       <el-button type="primary" :icon="Plus" size="large" @click="goCreate">新建 MCP 服务</el-button>
@@ -283,168 +351,139 @@ onMounted(() => {
 
     <!-- 筛选区 -->
     <div class="panel filter-bar">
-      <el-radio-group v-model="query.scope" class="scope-switch" @change="onScopeChange">
-        <el-radio-button value="all">全部</el-radio-button>
-        <el-radio-button value="mine">我的 MCP</el-radio-button>
-        <el-radio-button value="builtin">平台内置</el-radio-button>
-      </el-radio-group>
       <el-input
         v-model="query.keyword"
-        placeholder="搜索服务名称 / 简介"
+        placeholder="搜索名称 / 简介"
         clearable
         style="width: 250px"
         :prefix-icon="Search"
         @keyup.enter="onSearch"
         @clear="onSearch"
       />
-      <el-select v-model="query.tag" placeholder="全部标签" style="width: 160px" @change="onSearch">
+      <el-select v-model="query.tag" placeholder="全部标签" style="width: 150px" @change="onSearch">
         <el-option label="全部标签" value="" />
         <el-option v-for="tag in tags" :key="tag.id" :label="tag.name" :value="tag.name" />
       </el-select>
-      <el-select v-model="query.status" placeholder="全部状态" style="width: 140px" @change="onSearch">
+      <el-select v-model="query.health" placeholder="全部状态" style="width: 140px" @change="onSearch">
         <el-option label="全部状态" value="" />
-        <el-option label="已启用" :value="1" />
-        <el-option label="已禁用" :value="0" />
+        <el-option label="可用" value="ok" />
+        <el-option label="异常" value="fail" />
+        <el-option label="待检测" value="none" />
       </el-select>
       <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
       <el-button :icon="Refresh" @click="onReset">重置</el-button>
       <div class="filter-count">共 {{ total }} 个服务</div>
     </div>
 
-    <!-- 表格 -->
-    <div class="panel table-panel">
-      <el-table v-loading="loading" :data="list" row-key="id" class="mcp-table">
-        <el-table-column label="服务名称" min-width="210">
-          <template #default="{ row }">
-            <div class="name-cell">
-              <div class="server-name">
-                <span>{{ row.name }}</span>
-                <el-tag
-                  v-if="row.builtin"
-                  size="small"
-                  type="warning"
-                  effect="light"
-                  round
-                  disable-transitions
-                >
-                  平台内置
-                </el-tag>
-                <el-tag
-                  v-else
-                  size="small"
-                  type="primary"
-                  effect="plain"
-                  round
-                  disable-transitions
-                >
-                  我的
-                </el-tag>
-                <el-tag
-                  v-if="row.publishedVersion"
-                  size="small"
-                  type="success"
-                  effect="plain"
-                  round
-                  disable-transitions
-                >
-                  v{{ row.publishedVersion }}
-                </el-tag>
-              </div>
-              <div class="server-desc">{{ row.description || '暂无简介' }}</div>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="传输方式" width="96" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" disable-transitions :type="transportTagType(row.transportType)" effect="light">
-              {{ transportLabel(row.transportType) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="标签" min-width="130">
-          <template #default="{ row }">
-            <div class="tag-cell">
-              <el-tag v-for="t in row.tags" :key="t" size="small" disable-transitions type="info" effect="plain" round>
-                {{ t }}
-              </el-tag>
-              <span v-if="!row.tags.length" class="muted">—</span>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="工具数" width="76" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="onOpenTools(row)">{{ row.toolCount }} 个</el-button>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="连接状态" width="106" align="center">
-          <template #default="{ row }">
-            <el-tooltip
-              :content="row.lastCheckedAt ? `最近检查：${formatTime(row.lastCheckedAt)}` : '尚未测试连接'"
-              placement="top"
+    <!-- 卡片列表 -->
+    <div v-loading="loading" class="mcp-grid">
+      <div v-for="row in list" :key="row.id" class="mcp-card">
+        <div class="card-top">
+          <div class="card-title-row">
+            <span class="mcp-name" :title="row.name">{{ row.name }}</span>
+            <el-tag
+              v-if="row.publishedVersion"
+              size="small"
+              type="success"
+              effect="plain"
+              round
+              disable-transitions
             >
-              <el-tag size="small" disable-transitions :type="healthMeta(row.healthStatus).type" effect="light" round>
-                {{ healthMeta(row.healthStatus).label }}
-              </el-tag>
-            </el-tooltip>
-          </template>
-        </el-table-column>
+              v{{ row.publishedVersion }}
+            </el-tag>
+          </div>
+          <el-tag size="small" :type="statusMeta(row).type" effect="light" round disable-transitions>
+            {{ statusMeta(row).label }}
+          </el-tag>
+        </div>
 
-        <el-table-column label="启用" width="72" align="center">
-          <template #default="{ row }">
+        <p class="card-desc">{{ row.description || '暂无简介' }}</p>
+
+        <div class="card-tags">
+          <el-tag v-for="t in row.tags" :key="t" size="small" type="info" effect="plain" round disable-transitions>
+            {{ t }}
+          </el-tag>
+          <span v-if="!row.tags.length" class="muted">暂无标签</span>
+        </div>
+
+        <div class="card-meta">
+          <div class="meta-item">
+            <span class="meta-label">拥有者</span>
+            <span class="meta-value">{{ row.ownerName || '—' }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">外部应用关联</span>
+            <span class="meta-value">{{ row.agentCount ?? 0 }} 个</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">工具</span>
+            <el-button link type="primary" class="tool-link" @click="onOpenTools(row)">
+              {{ row.toolCount }} 个
+            </el-button>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">传输</span>
+            <span class="meta-value">{{ transportLabel(row.transportType) }}</span>
+          </div>
+          <div class="meta-item meta-wide">
+            <span class="meta-label">更新时间</span>
+            <span class="meta-value">{{ formatTime(row.updatedAt) }}</span>
+          </div>
+        </div>
+
+        <div class="card-bottom">
+          <div
+            class="public-switch"
+            :title="row.isPublic === 1 ? '公开：所有用户可见、可被 Agent 挂载' : '私密：仅自己可见'"
+          >
+            <span class="public-label">{{ row.isPublic === 1 ? '公开' : '私密' }}</span>
             <el-switch
-              :model-value="row.status === 1"
-              :loading="togglingId === row.id"
-              @change="onToggleStatus(row)"
+              :model-value="row.isPublic === 1"
+              :loading="publicChangingId === row.id"
+              @change="onTogglePublic(row)"
             />
-          </template>
-        </el-table-column>
-
-        <el-table-column label="最近更新" width="150">
-          <template #default="{ row }">
-            <span class="time-cell">{{ formatTime(row.updatedAt) }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="214" fixed="right">
-          <template #default="{ row }">
-            <div class="op-cell">
-              <template v-if="row.editable">
-                <el-button link type="primary" @click="goEdit(row)">编辑</el-button>
-                <el-button link type="primary" :loading="testingId === row.id" @click="onTest(row)">测试</el-button>
-                <el-button link type="primary" :loading="syncingId === row.id" @click="onSync(row)">同步工具</el-button>
-                <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+          </div>
+          <div class="card-actions">
+            <el-button type="primary" plain size="small" @click="onUse(row)">服务使用</el-button>
+            <el-button size="small" @click="goEdit(row)">编辑</el-button>
+            <el-dropdown trigger="click" @command="onMore($event, row)">
+              <el-button size="small" class="more-btn">
+                更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="test" :disabled="testingId === row.id">测试连接</el-dropdown-item>
+                  <el-dropdown-item command="sync" :disabled="syncingId === row.id">获取工具列表</el-dropdown-item>
+                  <el-dropdown-item command="tools">查看工具清单</el-dropdown-item>
+                  <el-dropdown-item command="toggle" :disabled="togglingId === row.id">
+                    {{ row.status === 1 ? '禁用服务' : '启用服务' }}
+                  </el-dropdown-item>
+                  <el-dropdown-item command="delete" divided>删除（归档）</el-dropdown-item>
+                </el-dropdown-menu>
               </template>
-              <template v-else>
-                <span class="readonly-tip">平台内置 · 只读</span>
-                <el-button link type="primary" @click="onOpenTools(row)">查看工具</el-button>
-              </template>
-            </div>
-          </template>
-        </el-table-column>
-
-        <template #empty>
-          <el-empty description="暂无 MCP 服务，点击右上角「新建 MCP 服务」开始">
-            <el-button type="primary" :icon="Plus" @click="goCreate">新建 MCP 服务</el-button>
-          </el-empty>
-        </template>
-      </el-table>
-
-      <div class="pager">
-        <el-pagination
-          :current-page="query.page"
-          :page-size="query.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="onPageChange"
-          @size-change="onSizeChange"
-        />
+            </el-dropdown>
+          </div>
+        </div>
       </div>
+
+      <div v-if="!loading && list.length === 0" class="empty-wrap panel">
+        <el-empty description="暂无 MCP 服务，点击右上角「新建 MCP 服务」开始">
+          <el-button type="primary" :icon="Plus" @click="goCreate">新建 MCP 服务</el-button>
+        </el-empty>
+      </div>
+    </div>
+
+    <div class="pager">
+      <el-pagination
+        :current-page="query.page"
+        :page-size="query.size"
+        :total="total"
+        :page-sizes="[9, 18, 36]"
+        layout="total, sizes, prev, pager, next"
+        background
+        @current-change="onPageChange"
+        @size-change="onSizeChange"
+      />
     </div>
 
     <!-- 工具清单抽屉 -->
@@ -457,7 +496,7 @@ onMounted(() => {
       <div v-if="drawerServer" class="drawer-body">
         <div class="drawer-toolbar">
           <div class="drawer-conn">
-            <el-tag size="small" disable-transitions :type="transportTagType(drawerServer.transportType)" effect="light">
+            <el-tag size="small" disable-transitions type="primary" effect="light">
               {{ transportLabel(drawerServer.transportType) }}
             </el-tag>
             <span class="mono drawer-conn-text">
@@ -465,7 +504,7 @@ onMounted(() => {
             </span>
           </div>
           <el-button type="primary" :icon="Refresh" :loading="drawerSyncing" @click="onDrawerSync">
-            重新同步
+            刷新工具列表
           </el-button>
         </div>
         <div class="drawer-hint">
@@ -476,7 +515,7 @@ onMounted(() => {
         <div v-loading="toolsLoading" class="tool-list">
           <el-empty
             v-if="!toolsLoading && currentTools.length === 0"
-            description="还没有工具，点击「重新同步」从 MCP 服务获取工具清单"
+            description="还没有工具，点击「刷新工具列表」从 MCP 服务获取工具清单"
           />
           <div v-for="tool in currentTools" :key="tool.id" class="tool-card">
             <div class="tool-head">
@@ -499,6 +538,36 @@ onMounted(() => {
         </div>
       </div>
     </el-drawer>
+
+    <!-- 服务使用（接入说明）弹窗 -->
+    <el-dialog
+      v-model="usageVisible"
+      :title="usageServer ? `服务使用 · ${usageServer.name}` : '服务使用'"
+      width="640px"
+      destroy-on-close
+    >
+      <div v-if="usageServer" class="usage-body">
+        <p class="usage-desc">
+          在 <b>Agent 编排页</b> 选择该 MCP 服务并授权工具后，对话中模型即可调用它的工具；
+          外部客户端可复制以下 <span class="mono">mcpServers</span> 配置接入本服务。
+        </p>
+        <div class="usage-meta">
+          <el-tag size="small" effect="light" :type="statusMeta(usageServer).type">
+            状态：{{ statusMeta(usageServer).label }}
+          </el-tag>
+          <el-tag size="small" effect="plain">{{ transportLabel(usageServer.transportType) }}</el-tag>
+          <span class="inline-hint">工具 {{ usageServer.toolCount }} 个 · 已发布 {{ usageServer.publishedVersion ? 'v' + usageServer.publishedVersion : '未发布' }}</span>
+        </div>
+        <div class="usage-code-head">
+          <span>接入脚本</span>
+          <el-button link type="primary" @click="copyUsageConfig">复制</el-button>
+        </div>
+        <pre class="mono usage-code">{{ usageConfigText }}</pre>
+      </div>
+      <template #footer>
+        <el-button type="primary" @click="usageVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -509,71 +578,159 @@ onMounted(() => {
   font-size: 12px;
 }
 
-.scope-switch {
-  margin-right: 4px;
+.mcp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 14px;
+  min-height: 180px;
 }
 
-.readonly-tip {
-  color: #9ca3af;
-  font-size: 12px;
-  white-space: nowrap;
+.empty-wrap {
+  grid-column: 1 / -1;
+  padding: 24px 0;
 }
 
-.name-cell {
-  padding: 4px 0;
+.mcp-card {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  padding: 16px 18px 14px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
-.server-name {
+.mcp-card:hover {
+  border-color: #cdd7f9;
+  box-shadow: 0 6px 20px rgba(79, 110, 247, 0.1);
+}
+
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card-title-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  font-weight: 600;
-  color: #111827;
-  font-size: 14px;
-  line-height: 1.4;
+  min-width: 0;
 }
 
-.server-desc {
-  margin-top: 3px;
+.mcp-name {
+  font-weight: 600;
+  font-size: 15px;
+  color: #111827;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.card-desc {
+  margin: 8px 0 10px;
+  min-height: 38px;
   color: #6b7280;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 12.5px;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.tag-cell {
+.card-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  min-height: 22px;
+  margin-bottom: 10px;
 }
 
 .muted {
   color: #c0c4cc;
-}
-
-.time-cell {
-  color: #4b5563;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 
-.op-cell {
+.card-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-top: 1px dashed #e8ebf2;
+  border-bottom: 1px dashed #e8ebf2;
+  margin-bottom: 10px;
+}
+
+.meta-item {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 2px;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
 }
 
-.op-cell :deep(.el-button + .el-button) {
-  margin-left: 4px;
+.meta-wide {
+  grid-column: 1 / -1;
 }
 
-.mcp-table :deep(.el-table__cell) {
-  padding: 11px 0;
+.meta-label {
+  color: #9ca3af;
+  flex-shrink: 0;
+}
+
+.meta-value {
+  color: #374151;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-link {
+  padding: 0;
+  height: auto;
+  font-size: 12px;
+}
+
+.card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.public-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.public-label {
+  color: #4b5563;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.more-btn {
+  margin-left: 0;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 .drawer-body {
@@ -671,6 +828,47 @@ onMounted(() => {
   border-radius: 8px;
   color: #374151;
   line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.usage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.usage-desc {
+  margin: 0;
+  color: #4b5563;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.usage-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.usage-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #6b7280;
+  margin-top: 4px;
+}
+
+.usage-code {
+  margin: 0;
+  padding: 12px 14px;
+  background: #f1f4f9;
+  border-radius: 10px;
+  color: #374151;
+  line-height: 1.6;
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-word;

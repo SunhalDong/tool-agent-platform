@@ -17,6 +17,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -118,7 +119,12 @@ public class McpClientService {
                 if (!env.isEmpty()) {
                     builder.env(env);
                 }
-                return new StdioClientTransport(builder.build(), McpJsonMapper.getDefault());
+                ServerParameters parameters = builder.build();
+                String cwd = server.getCwd();
+                if (cwd != null && !cwd.isBlank()) {
+                    return new CwdStdioClientTransport(parameters, McpJsonMapper.getDefault(), cwd.trim());
+                }
+                return new StdioClientTransport(parameters, McpJsonMapper.getDefault());
             }
             case "SSE" -> {
                 URI uri = parseUrl(server.getUrl());
@@ -251,6 +257,30 @@ public class McpClientService {
 
     private boolean isBlank(String s) {
         return s == null || s.isBlank();
+    }
+
+    /**
+     * 支持 cwd（工作目录）的 STDIO 传输：SDK 的 ServerParameters 没有 cwd 字段，
+     * 这里继承 StdioClientTransport 并覆写 getProcessBuilder，在启动子进程前设置工作目录。
+     * 对应 PRD V1.0「安装方式 JSON 配置」里的 cwd 字段。
+     */
+    private static class CwdStdioClientTransport extends StdioClientTransport {
+
+        private final File workingDirectory;
+
+        CwdStdioClientTransport(ServerParameters parameters, McpJsonMapper jsonMapper, String cwd) {
+            super(parameters, jsonMapper);
+            this.workingDirectory = new File(cwd);
+        }
+
+        @Override
+        protected ProcessBuilder getProcessBuilder() {
+            ProcessBuilder processBuilder = super.getProcessBuilder();
+            if (workingDirectory != null) {
+                processBuilder.directory(workingDirectory);
+            }
+            return processBuilder;
+        }
     }
 
 }

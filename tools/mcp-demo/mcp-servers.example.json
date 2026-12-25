@@ -1,15 +1,16 @@
 {
   "mcpServers": {
-    "我的查询服务": {
-      "description": "我的个人 MCP 服务（STDIO 示例，从 MCP 配置 JSON 导入）",
+    "query_demo": {
+      "description": "我的个人 MCP 服务（STDIO 示例）",
       "command": "node",
-      "args": ["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],
+      "args": ["server.js"],
+      "cwd": "E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo",
       "env": {
         "DEMO_MODE": "1"
       }
     },
-    "我的知识库服务": {
-      "description": "我的个人 MCP 服务（Streamable HTTP 示例，从 MCP 配置 JSON 导入）",
+    "knowledge_demo": {
+      "description": "我的个人 MCP 服务（HTTP 示例）",
       "url": "http://127.0.0.1:9000/mcp",
       "type": "streamableHttp"
     }

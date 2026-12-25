@@ -19,9 +19,12 @@ export interface McpServer {
   url: string | null
   command: string | null
   args: string[]
+  cwd: string | null
   env: Record<string, string>
   timeoutSeconds: number
   status: number
+  /** 公开/私密：0 私密（仅自己可见），1 公开（所有用户可见） */
+  isPublic: number
   healthStatus: 'ok' | 'fail' | null
   lastCheckedAt: string | null
   toolsSyncedAt: string | null
@@ -29,10 +32,10 @@ export interface McpServer {
   publishedAt: string | null
   tags: string[]
   toolCount: number
-  /** 是否平台内置（user_id=1 的平台预置服务），所有用户可见、只读 */
-  builtin: boolean
-  /** 当前用户是否可编辑/删除/测试/同步；平台内置服务对普通用户为 false */
-  editable: boolean
+  /** 拥有者名称（sys_user.nickname/username） */
+  ownerName: string | null
+  /** 外部应用关联数：挂载了该 MCP 服务的 Agent 数量 */
+  agentCount: number
   createdAt: string
   updatedAt: string
 }
@@ -44,9 +47,11 @@ export interface McpServerSave {
   url: string | null
   command: string | null
   args: string[] | null
+  cwd: string | null
   env: Record<string, string> | null
   timeoutSeconds: number
   status: number
+  isPublic: number
   tags: string[]
 }
 
@@ -56,8 +61,8 @@ export interface McpServerQuery {
   keyword?: string
   tag?: string
   status?: number
-  /** 可见范围：all=平台内置+我的（默认）、mine=我的、builtin=平台内置 */
-  scope?: 'all' | 'mine' | 'builtin'
+  /** 连接状态筛选：ok=可用，fail=异常，none=待检测 */
+  health?: 'ok' | 'fail' | 'none'
 }
 
 export interface ToolItem {
@@ -123,6 +128,11 @@ export function deleteMcpServer(id: number) {
 
 export function updateMcpServerStatus(id: number, status: number) {
   return request<void>({ url: `/api/v4/mcp-server/${id}/status`, method: 'PUT', params: { status } })
+}
+
+/** 公开 / 私密切换：0 私密，1 公开 */
+export function updateMcpServerPublic(id: number, isPublic: number) {
+  return request<void>({ url: `/api/v4/mcp-server/${id}/public`, method: 'PUT', params: { isPublic } })
 }
 
 /** 发布 MCP 服务版本：返回新版本号（需先获取工具清单） */

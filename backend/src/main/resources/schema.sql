@@ -42,6 +42,9 @@
 --       status=1 的 mcp_server；BUILTIN / CUSTOM 工具 mcp_server_id IS NULL，直接授权。
 --   (5) 执行：MCP 工具按所属 mcp_server 的连接配置调用；BUILTIN / CUSTOM 走进程内处理器。
 --
+-- 增补（对齐 PRD V1.0「MCP 服务管理」）：
+--   mcp_server 增加 is_public（公开/私密：0私密，1公开）与 cwd（STDIO 工作目录，对应 JSON 配置的 cwd 字段）。
+--
 -- MCP 服务归档流程（替代物理删除，必须在同一事务内由业务层完成）：
 --   a. DELETE FROM agent_mcp WHERE mcp_server_id = ?;
 --   b. DELETE FROM agent_tool WHERE tool_id IN (SELECT id FROM tool WHERE mcp_server_id = ?);
@@ -201,8 +204,10 @@ CREATE TABLE IF NOT EXISTS mcp_server (
     command VARCHAR(255) DEFAULT NULL COMMENT '本地启动命令（STDIO 必填）',
     args JSON DEFAULT NULL COMMENT '启动参数数组（STDIO 时填）',
     env JSON DEFAULT NULL COMMENT '环境变量；敏感凭证应加密存储或使用密钥引用，不要明文落库',
+    cwd VARCHAR(512) DEFAULT NULL COMMENT 'STDIO 工作目录（PRD：安装方式 JSON 配置的 cwd 字段）',
     timeout_seconds INT NOT NULL DEFAULT 30 COMMENT '调用超时秒数',
     status TINYINT NOT NULL DEFAULT 1 COMMENT '服务级状态（运行时生效）：0禁用，1启用，2已归档（等同删除，不物理删行）',
+    is_public TINYINT NOT NULL DEFAULT 1 COMMENT '公开/私密：0私密（仅自己可见），1公开（所有用户可见）',
     health_status VARCHAR(16) DEFAULT NULL COMMENT '最近一次测试连接结果：ok/fail，空为未测试',
     last_checked_at DATETIME DEFAULT NULL COMMENT '最近一次测试连接时间',
     tools_synced_at DATETIME DEFAULT NULL COMMENT '最近一次同步工具清单时间',
@@ -224,6 +229,7 @@ CREATE TABLE IF NOT EXISTS mcp_server (
     CONSTRAINT chk_mcp_server_transport
         CHECK (transport_type IN ('STDIO', 'STREAMABLE_HTTP', 'SSE')),
     CONSTRAINT chk_mcp_server_status CHECK (status IN (0, 1, 2)),
+    CONSTRAINT chk_mcp_server_public CHECK (is_public IN (0, 1)),
     CONSTRAINT chk_mcp_server_timeout CHECK (timeout_seconds > 0),
     CONSTRAINT chk_mcp_server_health
         CHECK (health_status IS NULL OR health_status IN ('ok', 'fail')),

@@ -60,15 +60,12 @@ public class McpServerServiceImpl implements IMcpServerService {
     /** entity_tag.entity_type 中 MCP 服务的取值 */
     private static final String ENTITY_TYPE = "MCP_SERVER";
     private static final Set<String> TRANSPORTS = Set.of("STDIO", "STREAMABLE_HTTP", "SSE");
-    private static final Set<String> SCOPES = Set.of("all", "mine", "builtin");
     private static final int MAX_TAGS = 5;
     private static final int MAX_TAG_LENGTH = 50;
-    /**
-     * 平台内置 MCP 服务的归属账号（对应 sql/seed.sql 里的管理员 id=1）。
-     * 约定：user_id=1 的服务为「基础 MCP」，所有用户可见、只读、可被 Agent 挂载；
-     * 其他 user_id 的服务为「用户 MCP」，仅本人可见、可管理。
-     */
-    private static final long PLATFORM_OWNER_ID = 1L;
+    /** PRD V1.0：名称必填，英文/数字/下划线，≤15 */
+    private static final Pattern NAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]{1,15}$");
+    /** PRD V1.0：简介必填，≤60 */
+    private static final int MAX_DESCRIPTION_LENGTH = 60;
 
     private final McpServerMapper mcpServerMapper;
     private final ToolMapper toolMapper;
@@ -103,27 +100,11 @@ public class McpServerServiceImpl implements IMcpServerService {
     // ==================== 查询 ====================
 
     @Override
-    public IPage<McpServerVO> pageMcpServers(long page, long size, String keyword, String tag, Integer status,
-                                             String scope, Long currentUserId) {
+    public IPage<McpServerVO> pageMcpServers(long page, long size, String keyword, String tag, Integer status, String health) {
         long current = page < 1 ? 1 : page;
         long pageSize = size < 1 ? 10 : Math.min(size, 100);
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        String normalizedScope = scope == null || scope.isBlank() ? "all" : scope.trim().toLowerCase(Locale.ROOT);
-        if (!SCOPES.contains(normalizedScope)) {
-            throw new BusinessException(Result.PARAM_ERROR_CODE, "scope 只能是 all、mine 或 builtin");
-        }
 
         LambdaQueryWrapper<McpServerEntity> wrapper = new LambdaQueryWrapper<>();
-        // 归属隔离：任何 scope 都不会返回其他用户的私有 MCP
-        if ("builtin".equals(normalizedScope)) {
-            wrapper.eq(McpServerEntity::getUserId, PLATFORM_OWNER_ID);
-        } else if ("mine".equals(normalizedScope)) {
-            wrapper.eq(McpServerEntity::getUserId, uid);
-        } else {
-            // all = 平台内置 + 我的
-            wrapper.and(w -> w.eq(McpServerEntity::getUserId, PLATFORM_OWNER_ID)
-                    .or().eq(McpServerEntity::getUserId, uid));
-        }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
             wrapper.and(w -> w.like(McpServerEntity::getName, kw).or().like(McpServerEntity::getDescription, kw));
@@ -134,6 +115,19 @@ public class McpServerServiceImpl implements IMcpServerService {
             // v3.1：status=2 为已归档（等同删除），列表默认不展示
             wrapper.ne(McpServerEntity::getStatus, 2);
         }
+        // PRD：连接状态筛选（可用/异常/待检测）
+        if (health != null && !health.isBlank()) {
+            String h = health.trim().toLowerCase(Locale.ROOT);
+            if ("ok".equals(h)) {
+                wrapper.eq(McpServerEntity::getHealthStatus, "ok");
+            } else if ("fail".equals(h)) {
+                wrapper.eq(McpServerEntity::getHealthStatus, "fail");
+            } else if ("none".equals(h)) {
+                wrapper.isNull(McpServerEntity::getHealthStatus);
+            } else {
+                throw new BusinessException(Result.PARAM_ERROR_CODE, "health 只能是 ok、fail 或 none");
+            }
+        }
         if (tag != null && !tag.isBlank()) {
             // 按标签名筛选：entity_tag 里 entity_type=MCP_SERVER 且关联到该标签名的实体
             wrapper.apply("EXISTS (SELECT 1 FROM entity_tag et JOIN tag t ON et.tag_id = t.id"
@@ -143,23 +137,21 @@ public class McpServerServiceImpl implements IMcpServerService {
         wrapper.orderByDesc(McpServerEntity::getUpdatedAt).orderByDesc(McpServerEntity::getId);
 
         Page<McpServerEntity> entityPage = mcpServerMapper.selectPage(new Page<>(current, pageSize), wrapper);
-        IPage<McpServerVO> voPage = entityPage.convert(e -> toVO(e, uid));
+        IPage<McpServerVO> voPage = entityPage.convert(this::toVO);
         fillExtra(voPage.getRecords());
         return voPage;
     }
 
     @Override
-    public McpServerVO getMcpServer(Long id, Long currentUserId) {
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        McpServerVO vo = toVO(requireVisible(id, uid), uid);
+    public McpServerVO getMcpServer(Long id) {
+        McpServerVO vo = toVO(requireExist(id));
         fillExtra(List.of(vo));
         return vo;
     }
 
     @Override
-    public List<ToolVO> listTools(Long id, Long currentUserId) {
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        requireVisible(id, uid);
+    public List<ToolVO> listTools(Long id) {
+        requireExist(id);
         List<ToolEntity> tools = toolMapper.selectList(new LambdaQueryWrapper<ToolEntity>()
                 .eq(ToolEntity::getMcpServerId, id)
                 .orderByAsc(ToolEntity::getId));
@@ -179,10 +171,11 @@ public class McpServerServiceImpl implements IMcpServerService {
 
     @Override
     public List<McpServerOptionVO> listOptions(Long currentUserId) {
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
+        long uid = currentUserId == null ? 1L : currentUserId;
         List<McpServerEntity> servers = mcpServerMapper.selectList(new LambdaQueryWrapper<McpServerEntity>()
                 .eq(McpServerEntity::getStatus, 1)
-                .and(w -> w.eq(McpServerEntity::getUserId, PLATFORM_OWNER_ID)
+                // 可挂载：公开的，或自己创建的
+                .and(w -> w.eq(McpServerEntity::getIsPublic, 1)
                         .or().eq(McpServerEntity::getUserId, uid))
                 .orderByAsc(McpServerEntity::getId));
         if (servers.isEmpty()) {
@@ -255,8 +248,8 @@ public class McpServerServiceImpl implements IMcpServerService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateMcpServer(Long id, McpServerSaveVO vo, Long userId) {
-        long uid = userId == null ? PLATFORM_OWNER_ID : userId;
-        McpServerEntity entity = requireEditable(id, uid);
+        long uid = userId == null ? 1L : userId;
+        McpServerEntity entity = requireExist(id);
         applySave(entity, vo);
         checkNameUnique(entity.getName(), entity.getUserId(), id);
         entity.setUpdatedBy(uid);
@@ -266,9 +259,8 @@ public class McpServerServiceImpl implements IMcpServerService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteMcpServer(Long id, Long currentUserId) {
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        McpServerEntity server = requireEditable(id, uid);
+    public void deleteMcpServer(Long id) {
+        McpServerEntity server = requireExist(id);
 
         // v3.1 归档流程（替代物理删除，四步必须在同一事务内）：
         //   a. 删除 Agent 挂载关系
@@ -303,21 +295,29 @@ public class McpServerServiceImpl implements IMcpServerService {
     }
 
     @Override
-    public void updateStatus(Long id, Integer status, Long currentUserId) {
+    public void updateStatus(Long id, Integer status) {
         if (status == null || (status != 0 && status != 1)) {
             throw new BusinessException(Result.PARAM_ERROR_CODE, "状态只能为 0（禁用）或 1（启用）");
         }
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        McpServerEntity entity = requireEditable(id, uid);
+        McpServerEntity entity = requireExist(id);
         entity.setStatus(status);
         mcpServerMapper.updateById(entity);
     }
 
     @Override
+    public void updatePublic(Long id, Integer isPublic) {
+        if (isPublic == null || (isPublic != 0 && isPublic != 1)) {
+            throw new BusinessException(Result.PARAM_ERROR_CODE, "isPublic 只能为 0（私密）或 1（公开）");
+        }
+        McpServerEntity entity = requireExist(id);
+        entity.setIsPublic(isPublic);
+        mcpServerMapper.updateById(entity);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
-    public String publishMcpServer(Long id, Long currentUserId) {
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        McpServerEntity entity = requireEditable(id, uid);
+    public String publishMcpServer(Long id) {
+        McpServerEntity entity = requireExist(id);
         Long toolCount = toolMapper.selectCount(new LambdaQueryWrapper<ToolEntity>()
                 .eq(ToolEntity::getMcpServerId, id)
                 .eq(ToolEntity::getStatus, 1));
@@ -352,9 +352,8 @@ public class McpServerServiceImpl implements IMcpServerService {
     // ==================== MCP 连接：测试 / 同步工具 ====================
 
     @Override
-    public McpTestResultVO testConnection(Long id, Long currentUserId) {
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        McpServerEntity server = requireEditable(id, uid);
+    public McpTestResultVO testConnection(Long id) {
+        McpServerEntity server = requireExist(id);
         long start = System.currentTimeMillis();
         LocalDateTime now = LocalDateTime.now();
         try {
@@ -386,9 +385,8 @@ public class McpServerServiceImpl implements IMcpServerService {
     }
 
     @Override
-    public List<ToolVO> syncTools(Long id, Long currentUserId) {
-        long uid = currentUserId == null ? PLATFORM_OWNER_ID : currentUserId;
-        McpServerEntity server = requireEditable(id, uid);
+    public List<ToolVO> syncTools(Long id) {
+        McpServerEntity server = requireExist(id);
         List<McpToolDescriptor> remoteTools;
         try {
             remoteTools = mcpClientService.listTools(server);
@@ -462,7 +460,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         server.setLastCheckedAt(now);
         mcpServerMapper.updateById(server);
 
-        return listTools(id, uid);
+        return listTools(id);
     }
 
     // ==================== 内部工具方法 ====================
@@ -476,14 +474,32 @@ public class McpServerServiceImpl implements IMcpServerService {
         if (name.isEmpty()) {
             throw new BusinessException(Result.PARAM_ERROR_CODE, "服务名称不能为空");
         }
+        if (!NAME_PATTERN.matcher(name).matches()) {
+            throw new BusinessException(Result.PARAM_ERROR_CODE, "服务名称只能包含英文字母、数字、下划线，且不超过 15 个字符");
+        }
+        String description = trimToNull(vo.getDescription());
+        if (description == null) {
+            throw new BusinessException(Result.PARAM_ERROR_CODE, "简介不能为空");
+        }
+        if (description.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new BusinessException(Result.PARAM_ERROR_CODE, "简介不能超过 " + MAX_DESCRIPTION_LENGTH + " 个字符");
+        }
         String transport = vo.getTransportType() == null ? "" : vo.getTransportType().trim().toUpperCase(Locale.ROOT);
         if (!TRANSPORTS.contains(transport)) {
             throw new BusinessException(Result.PARAM_ERROR_CODE, "传输方式只能是 STDIO、STREAMABLE_HTTP 或 SSE");
         }
 
         entity.setName(name);
-        entity.setDescription(trimToNull(vo.getDescription()));
+        entity.setDescription(description);
         entity.setTransportType(transport);
+        if (vo.getIsPublic() != null) {
+            if (vo.getIsPublic() != 0 && vo.getIsPublic() != 1) {
+                throw new BusinessException(Result.PARAM_ERROR_CODE, "isPublic 只能为 0（私密）或 1（公开）");
+            }
+            entity.setIsPublic(vo.getIsPublic());
+        } else if (entity.getIsPublic() == null) {
+            entity.setIsPublic(1);
+        }
         if (vo.getTimeoutSeconds() != null) {
             if (vo.getTimeoutSeconds() < 1 || vo.getTimeoutSeconds() > 600) {
                 throw new BusinessException(Result.PARAM_ERROR_CODE, "超时时间需在 1~600 秒之间");
@@ -508,6 +524,11 @@ public class McpServerServiceImpl implements IMcpServerService {
             }
             entity.setCommand(command);
             entity.setUrl(null);
+            String cwd = trimToNull(vo.getCwd());
+            if (cwd != null && cwd.length() > 512) {
+                throw new BusinessException(Result.PARAM_ERROR_CODE, "工作目录不能超过 512 个字符");
+            }
+            entity.setCwd(cwd);
             List<String> args = vo.getArgs() == null ? List.of() : vo.getArgs().stream()
                     .filter(a -> a != null && !a.isBlank()).toList();
             entity.setArgs(args.isEmpty() ? null : writeJson(args, "启动参数 args"));
@@ -529,6 +550,7 @@ public class McpServerServiceImpl implements IMcpServerService {
             entity.setUrl(url);
             entity.setCommand(null);
             entity.setArgs(null);
+            entity.setCwd(null);
             entity.setEnv(null);
         }
     }
@@ -629,9 +651,32 @@ public class McpServerServiceImpl implements IMcpServerService {
         Map<Long, Long> toolCounts = toolRefs.stream()
                 .collect(Collectors.groupingBy(ToolEntity::getMcpServerId, Collectors.counting()));
 
+        // 拥有者名称（sys_user.nickname / username）
+        Map<Long, String> ownerNames = new HashMap<>();
+        for (Long uid : list.stream().map(McpServerVO::getUserId).filter(Objects::nonNull).collect(Collectors.toSet())) {
+            try {
+                String ownerName = jdbcTemplate.queryForObject(
+                        "SELECT COALESCE(NULLIF(nickname, ''), username) FROM sys_user WHERE id = ?", String.class, uid);
+                if (ownerName != null) {
+                    ownerNames.put(uid, ownerName);
+                }
+            } catch (Exception ignored) {
+                // 用户不存在时忽略拥有者名称
+            }
+        }
+
+        // 外部应用关联数：挂载了该 MCP 服务的 Agent 数量
+        List<AgentMcpEntity> mounts = agentMcpMapper.selectList(new LambdaQueryWrapper<AgentMcpEntity>()
+                .select(AgentMcpEntity::getMcpServerId)
+                .in(AgentMcpEntity::getMcpServerId, ids));
+        Map<Long, Long> agentCounts = mounts.stream()
+                .collect(Collectors.groupingBy(AgentMcpEntity::getMcpServerId, Collectors.counting()));
+
         for (McpServerVO vo : list) {
             vo.setTags(tagsByEntity.getOrDefault(vo.getId(), List.of()));
             vo.setToolCount(toolCounts.getOrDefault(vo.getId(), 0L));
+            vo.setOwnerName(ownerNames.get(vo.getUserId()));
+            vo.setAgentCount(agentCounts.getOrDefault(vo.getId(), 0L));
         }
     }
 
@@ -643,33 +688,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         return entity;
     }
 
-    /** 是否平台内置服务：user_id = 1（平台账号）的预置服务，所有用户可见、只读 */
-    private boolean isBuiltin(McpServerEntity e) {
-        return e.getUserId() != null && e.getUserId() == PLATFORM_OWNER_ID;
-    }
-
-    /** 查看权限：平台内置服务所有人可见；用户 MCP 仅本人可见；其他用户的服务返回 403 */
-    private McpServerEntity requireVisible(Long id, long currentUserId) {
-        McpServerEntity entity = requireExist(id);
-        if (!isBuiltin(entity) && !Objects.equals(entity.getUserId(), currentUserId)) {
-            throw new BusinessException(Result.FORBIDDEN_CODE, "无权查看该 MCP 服务（仅平台内置服务或本人创建的服务可见）");
-        }
-        return entity;
-    }
-
-    /** 管理权限：只有服务所有者可编辑 / 启停 / 删除 / 测试 / 同步 / 发布；平台内置服务仅平台账号可操作 */
-    private McpServerEntity requireEditable(Long id, long currentUserId) {
-        McpServerEntity entity = requireExist(id);
-        if (!Objects.equals(entity.getUserId(), currentUserId)) {
-            if (isBuiltin(entity)) {
-                throw new BusinessException(Result.FORBIDDEN_CODE, "平台内置 MCP 服务仅平台账号可操作，普通用户只读");
-            }
-            throw new BusinessException(Result.FORBIDDEN_CODE, "无权操作该 MCP 服务：只能管理自己创建的 MCP");
-        }
-        return entity;
-    }
-
-    private McpServerVO toVO(McpServerEntity e, long currentUserId) {
+    private McpServerVO toVO(McpServerEntity e) {
         McpServerVO vo = new McpServerVO();
         vo.setId(e.getId());
         vo.setUserId(e.getUserId());
@@ -679,16 +698,16 @@ public class McpServerServiceImpl implements IMcpServerService {
         vo.setUrl(e.getUrl());
         vo.setCommand(e.getCommand());
         vo.setArgs(readStringList(e.getArgs()));
+        vo.setCwd(e.getCwd());
         vo.setEnv(readStringMap(e.getEnv()));
         vo.setTimeoutSeconds(e.getTimeoutSeconds());
         vo.setStatus(e.getStatus());
+        vo.setIsPublic(e.getIsPublic());
         vo.setHealthStatus(e.getHealthStatus());
         vo.setLastCheckedAt(e.getLastCheckedAt());
         vo.setToolsSyncedAt(e.getToolsSyncedAt());
         vo.setPublishedVersion(e.getPublishedVersion());
         vo.setPublishedAt(e.getPublishedAt());
-        vo.setBuiltin(isBuiltin(e));
-        vo.setEditable(Objects.equals(e.getUserId(), currentUserId));
         vo.setCreatedAt(e.getCreatedAt());
         vo.setUpdatedAt(e.getUpdatedAt());
         return vo;

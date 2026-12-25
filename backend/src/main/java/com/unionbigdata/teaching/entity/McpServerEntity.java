@@ -46,10 +46,17 @@ public class McpServerEntity {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String env;
 
+    /** STDIO 工作目录（PRD：安装方式 JSON 配置的 cwd 字段） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String cwd;
+
     private Integer timeoutSeconds;
 
     /** 服务级状态（运行时生效）：0 禁用，1 启用，2 已归档（等同删除，不物理删行） */
     private Integer status;
+
+    /** 公开/私密：0 私密（仅自己可见），1 公开（所有用户可见） */
+    private Integer isPublic;
 
     /** 最近一次测试连接结果：ok / fail，空为未测试 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)

@@ -54,19 +54,20 @@ DELETE {{host}}/user/1
 
 
 # =====================================================================
-# MCP 服务管理（任务 3.1 / 3.2 / 3.3）—— 已按《接口规范》对齐
+# MCP 服务管理（任务 3.1 / 3.2 / 3.3）—— 按 PRD V1.0 + 《接口规范》对齐
 # 规范路径前缀：/api/v4/mcp-server
-# 错误码：200 成功；400 参数错误；404 不存在/已归档；409 冲突（重名、未同步工具就发布）；
-#         1006 MCP Server 连接失败；500 系统内部错误
-# 身份：X-User-Id 缺省 1=平台管理员（其下服务=平台内置）；2=演示用户小王（其下服务=用户 MCP）
-#       普通用户对平台内置只读（403），看/改别人的用户 MCP 也是 403；列表 scope：all/mine/builtin
-# 演示数据：先执行 sql/seed.sql（演示用户 id=1），再按需启动 tools/mcp-demo/server.js
+# PRD 约束：只做一类用户（平台用户，X-User-Id 缺省 1）；
+#          名称必填（英文字母/数字/下划线，≤15）；简介必填（≤60）；标签最多 5 个；
+#          状态：处理中/可用/异常（health：ok/fail/none，其中「处理中」是测试/同步时的前端瞬时状态）；
+#          公开/私密：isPublic 1=公开、0=私密；
+#          安装方式 JSON 配置：description/command/args/cwd/env（HTTP/SSE 用 url/type）。
+# 错误码：200 成功；400 参数错误；404 不存在/已归档；409 冲突；1006 MCP Server 连接失败；500 系统内部错误
+# 演示数据：先执行 sql/seed.sql（平台用户 id=1），再按需启动 tools/mcp-demo/server.js
 # 新建后把下面的 1 换成实际返回的 id
 # 标「扩展」的是规范表之外补充的接口（前端展示/原型需要）
 # =====================================================================
 
 ### 13 分页查询 MCP 服务列表  [规范] GET /api/v4/mcp-server/page
-# scope 可选：all（默认，平台内置+我的）/ mine（我的）/ builtin（平台内置）
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10
 
 ### 14 关键字搜索（名称 / 简介模糊匹配）
@@ -75,7 +76,10 @@ GET {{host}}/api/v4/mcp-server/page?page=1&size=10&keyword=会话
 ### 15 按标签筛选
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10&tag=查询
 
-### 16 按状态筛选（1 启用，0 禁用；已归档 status=2 默认不返回）
+### 16 按状态筛选：连接状态 health（ok 可用 / fail 异常 / none 待检测）
+GET {{host}}/api/v4/mcp-server/page?page=1&size=10&health=ok
+
+### 16.1 按启用状态筛选（1 启用，0 禁用；已归档 status=2 默认不返回）
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10&status=1
 
 ### 17 查询 MCP 服务详情  [规范] GET /api/v4/mcp-server/{id}
@@ -84,90 +88,63 @@ GET {{host}}/api/v4/mcp-server/1
 ### 18 查询全部标签（扩展：筛选与表单候选项）
 GET {{host}}/api/v4/mcp-server/tag
 
-### 19 新建 MCP 服务  [规范] POST /api/v4/mcp-server
-# STDIO 示例；args 改成你本机演示服务的绝对路径
+### 19 新建 MCP 服务（STDIO + JSON 配置）  [规范] POST /api/v4/mcp-server
+# 名称只能用英文/数字/下划线 ≤15；简介必填 ≤60；args 相对路径配合 cwd 使用（cwd 为子进程工作目录）
 POST {{host}}/api/v4/mcp-server
 Content-Type: application/json
 
-{"name":"会话查询服务","description":"获取当前会话的历史消息","transportType":"STDIO","command":"node","args":["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],"timeoutSeconds":30,"status":1,"tags":["查询","会话"]}
+{"name":"session_query","description":"获取当前会话的历史消息，用于对话整理前核实","transportType":"STDIO","command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo","timeoutSeconds":30,"status":1,"isPublic":1,"tags":["查询","会话"]}
 
 ### 20 新建 MCP 服务（STREAMABLE_HTTP 示例）
 # 先运行 node tools/mcp-demo/server.js --http --port 9000
 POST {{host}}/api/v4/mcp-server
 Content-Type: application/json
 
-{"name":"知识库检索服务","description":"按关键词检索平台手册","transportType":"STREAMABLE_HTTP","url":"http://127.0.0.1:9000/mcp","timeoutSeconds":20,"status":1,"tags":["查询","知识库"]}
+{"name":"knowledge_base","description":"按关键词检索平台使用手册与常见问题","transportType":"STREAMABLE_HTTP","url":"http://127.0.0.1:9000/mcp","timeoutSeconds":20,"status":1,"isPublic":1,"tags":["查询","知识库"]}
 
-### 21 更新 MCP 服务基础信息与标签  [规范] PUT /api/v4/mcp-server/{id}
+### 20.1 校验示例：名称不合规（中文/超长）→ 400
+POST {{host}}/api/v4/mcp-server
+Content-Type: application/json
+
+{"name":"会话查询服务","description":"名称不符合英文下划线规则","transportType":"STDIO","command":"node"}
+
+### 20.2 校验示例：简介为空或超过 60 字 → 400
+POST {{host}}/api/v4/mcp-server
+Content-Type: application/json
+
+{"name":"bad_desc","description":"","transportType":"STDIO","command":"node"}
+
+### 21 更新 MCP 服务基础信息、配置、标签与公开/私密  [规范] PUT /api/v4/mcp-server/{id}
 PUT {{host}}/api/v4/mcp-server/1
 Content-Type: application/json
 
-{"name":"会话查询服务","description":"获取当前会话的历史消息（已更新）","transportType":"STDIO","command":"node","args":["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],"timeoutSeconds":30,"status":1,"tags":["查询","会话"]}
+{"name":"session_query","description":"获取当前会话的历史消息（已更新）","transportType":"STDIO","command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo","timeoutSeconds":30,"status":1,"isPublic":0,"tags":["查询","会话"]}
 
 ### 22 启用 / 禁用（扩展：0 禁用，1 启用）
 PUT {{host}}/api/v4/mcp-server/1/status?status=1
 
-### 23 测试连接  [规范] POST /api/v4/mcp-server/{id}/test
+### 23 公开 / 私密切换（扩展：isPublic 0 私密，1 公开）
+PUT {{host}}/api/v4/mcp-server/1/public?isPublic=1
+
+### 24 测试连接  [规范] POST /api/v4/mcp-server/{id}/test
 # 成功返回 content.ok=true、toolCount、latencyMs；失败返回业务码 1006（连接失败）或 400（配置错误）
 POST {{host}}/api/v4/mcp-server/1/test
 
-### 24 获取并同步工具清单  [规范] GET /api/v4/mcp-server/{id}/tool/sync
+### 25 获取 MCP 工具列表（同步）  [规范] GET /api/v4/mcp-server/{id}/tool/sync
 # 调用 MCP 服务 tools/list，写入 tool 表；连接失败返回 1006
 GET {{host}}/api/v4/mcp-server/1/tool/sync
 
-### 25 查询某 MCP 服务已入库的工具列表（扩展：前端抽屉/编辑页展示用）
+### 26 查询某 MCP 服务已入库的工具列表（扩展：前端卡片/抽屉/编辑页展示用）
 GET {{host}}/api/v4/mcp-server/1/tool
 
-### 26 选择 MCP 服务  [规范] GET /api/v4/mcp-server/option
-# 供 Agent 编排页使用：启用中的服务 + 其启用中的工具
+### 27 选择 MCP 服务  [规范] GET /api/v4/mcp-server/option
+# 供 Agent 编排页使用：启用中的公开服务或自己的服务 + 其启用中的工具
 GET {{host}}/api/v4/mcp-server/option
 
-### 27 删除 MCP 服务  [规范] DELETE /api/v4/mcp-server/{id}
+### 28 删除 MCP 服务  [规范] DELETE /api/v4/mcp-server/{id}
 # v3.1 语义 = 归档：status=2、改名、解除挂载/授权、停用工具，不物理删行
 DELETE {{host}}/api/v4/mcp-server/1
 
-### 28 发布 MCP 服务版本（扩展：原型有「发布版本」，规范表未列）
-# 需先同步工具；版本号 1.0.0 → 1.0.1，写入 published_version / published_at
+### 29 发布 MCP 服务版本（PRD：顶部「发布版本」）
+# 需先获取工具列表；版本号 1.0.0 → 1.0.1，写入 published_version / published_at
 POST {{host}}/api/v4/mcp-server/1/publish
-
-# =====================================================================
-# 基础 MCP vs 用户 MCP：归属与权限示例（X-User-Id：1=管理员，2=小王）
-# =====================================================================
-
-### 29 小王(2) 只看「我的 MCP」（scope=mine）
-GET {{host}}/api/v4/mcp-server/page?scope=mine
-X-User-Id: 2
-
-### 30 小王(2) 只看「平台内置」（scope=builtin）
-GET {{host}}/api/v4/mcp-server/page?scope=builtin
-X-User-Id: 2
-
-### 31 小王(2) 查看平台内置服务详情（200；builtin=true, editable=false）
-GET {{host}}/api/v4/mcp-server/1
-X-User-Id: 2
-
-### 32 小王(2) 修改平台内置服务 → 403（平台内置对普通用户只读）
-PUT {{host}}/api/v4/mcp-server/1
-X-User-Id: 2
-Content-Type: application/json
-
-{"name":"会话查询服务","description":"试图修改平台内置","transportType":"STDIO","command":"node","args":["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],"timeoutSeconds":30,"status":1,"tags":["查询"]}
-
-### 33 小王(2) 新建自己的 MCP（归属 user_id=2；返回的 id 用于下面的示例）
-POST {{host}}/api/v4/mcp-server
-X-User-Id: 2
-Content-Type: application/json
-
-{"name":"小王的私有工具服务","description":"小王自己的 MCP 服务","transportType":"STDIO","command":"node","args":["E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo/server.js"],"timeoutSeconds":30,"status":1,"tags":["个人"]}
-
-### 34 管理员(1) 查看小王(2) 的服务 → 403（把 11 换成上面新建返回的 id）
-GET {{host}}/api/v4/mcp-server/11
-X-User-Id: 1
-
-### 35 管理员(1) 的列表里看不到小王的私有 MCP（total 只含平台内置 + 自己的）
-GET {{host}}/api/v4/mcp-server/page?size=50
-X-User-Id: 1
-
-### 36 小王(2) 可用的挂载选项（平台内置 + 自己的）
-GET {{host}}/api/v4/mcp-server/option
-X-User-Id: 2

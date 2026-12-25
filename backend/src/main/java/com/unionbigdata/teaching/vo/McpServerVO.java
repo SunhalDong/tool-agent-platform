@@ -20,9 +20,13 @@ public class McpServerVO {
     private String url;
     private String command;
     private List<String> args;
+    @Schema(description = "STDIO 工作目录（JSON 配置的 cwd 字段）")
+    private String cwd;
     private Map<String, String> env;
     private Integer timeoutSeconds;
     private Integer status;
+    @Schema(description = "公开/私密：0 私密（仅自己可见），1 公开（所有用户可见）")
+    private Integer isPublic;
     private String healthStatus;
     private LocalDateTime lastCheckedAt;
     private LocalDateTime toolsSyncedAt;
@@ -30,10 +34,10 @@ public class McpServerVO {
     private LocalDateTime publishedAt;
     private List<String> tags;
     private Long toolCount;
-    @Schema(description = "是否平台内置（user_id=1 的平台预置服务），所有人可见、只读、可被 Agent 挂载")
-    private Boolean builtin;
-    @Schema(description = "当前用户是否可编辑/删除/测试/同步：本人创建的服务为 true；平台内置仅平台账号为 true")
-    private Boolean editable;
+    @Schema(description = "拥有者名称（sys_user.nickname/username）")
+    private String ownerName;
+    @Schema(description = "外部应用关联数：挂载了该 MCP 服务的 Agent 数量（agent_mcp）")
+    private Long agentCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
