@@ -51,3 +51,48 @@ Content-Type: application/json
 
 ### 12 删除用户
 DELETE {{host}}/user/1
+
+### =====================================================
+### 对话管理模块（9 个接口）
+### 注：创建会话前需保证 sys_user 与 agent 表已有对应记录
+### =====================================================
+
+### 13 创建会话
+POST {{host}}/api/v2/conversation
+Content-Type: application/json
+
+{"agentId": 1, "userId": 1, "title": "新对话"}
+
+### 14 查询会话列表（支持分页与筛选）
+GET {{host}}/api/v2/conversation?page=1&size=20&userId=1
+
+### 15 获取会话详情
+GET {{host}}/api/v2/conversation/1
+
+### 16 修改会话标题
+PUT {{host}}/api/v2/conversation/1
+Content-Type: application/json
+
+{"title": "MySQL 外键与约束排查"}
+
+### 17 获取历史消息（按 sequence 升序分页）
+GET {{host}}/api/v2/conversation/1/message?page=1&size=50&includeTool=true
+
+### 18 发送消息并流式返回（SSE，需先配置 MODEL_BASE_URL / MODEL_API_KEY / MODEL_ID）
+POST {{host}}/api/v2/conversation/1/chat
+Content-Type: application/json
+Accept: text/event-stream
+
+{"content": "你好，请介绍一下你自己"}
+
+### 19 中止正在生成的对话
+POST {{host}}/api/v2/conversation/1/stop
+
+### 20 对消息点赞 / 点踩 / 取消（1=点赞，-1=点踩，null=取消）
+PUT {{host}}/api/v2/message/1/feedback
+Content-Type: application/json
+
+{"feedback": 1}
+
+### 21 删除会话（级联删除历史消息）
+DELETE {{host}}/api/v2/conversation/1

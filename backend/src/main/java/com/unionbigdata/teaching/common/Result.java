@@ -23,13 +23,17 @@ public class Result<T> implements Serializable {
     private static final long serialVersionUID = 42L;
 
     public static final String SUCCESS_CODE = "200";
-    public static final String FAIL_CODE = "500";
+    public static final String BAD_REQUEST_CODE = "400";
+    public static final String UNAUTHORIZED_CODE = "401";
+    public static final String FORBIDDEN_CODE = "403";
     public static final String NOT_FOUND_CODE = "404";
+    public static final String CONFLICT_CODE = "409";
+    public static final String FAIL_CODE = "500";
 
     public static final String SUCCESS_MSG = "success";
     public static final String FAIL_MSG = "fail";
 
-    @Schema(description = "业务码：200 成功，404 接口不存在，500 失败", example = "200")
+    @Schema(description = "业务码：200 成功，400 参数错误，401 未认证，403 无权限，404 资源不存在，409 资源冲突，500 系统内部错误，1001~1009 业务错误", example = "200")
     private String code;
 
     @Schema(description = "提示信息", example = "success")
@@ -67,6 +71,16 @@ public class Result<T> implements Serializable {
     /** 失败，自定义业务码与提示信息 */
     public static Result<Void> error(String code, String msg) {
         return new Result<>(code, msg, null);
+    }
+
+    /** 失败，使用标准业务错误码 */
+    public static Result<Void> error(ErrorCode errorCode) {
+        return error(errorCode.getCode(), errorCode.getMsg());
+    }
+
+    /** 失败，使用标准业务错误码并自定义提示信息 */
+    public static Result<Void> error(ErrorCode errorCode, String msg) {
+        return error(errorCode.getCode(), msg);
     }
 
     /** 是否成功 */

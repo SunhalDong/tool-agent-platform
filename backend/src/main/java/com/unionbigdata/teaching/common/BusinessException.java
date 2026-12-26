@@ -20,6 +20,14 @@ public class BusinessException extends RuntimeException {
         this(Result.FAIL_CODE, message);
     }
 
+    public BusinessException(ErrorCode errorCode) {
+        this(errorCode.getCode(), errorCode.getMsg());
+    }
+
+    public BusinessException(ErrorCode errorCode, String message) {
+        this(errorCode.getCode(), message);
+    }
+
     public BusinessException(String code, String message) {
         super(message);
         this.code = code;
