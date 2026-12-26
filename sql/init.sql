@@ -95,11 +95,6 @@ CREATE TABLE IF NOT EXISTS sys_user (
     UNIQUE KEY uk_sys_user_username (username),
     UNIQUE KEY uk_sys_user_email (email),
     CONSTRAINT chk_sys_user_status CHECK (status IN (0, 1))
-<<<<<<< HEAD
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
-
--- 2. Agent 智能体表
-=======
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
@@ -111,7 +106,6 @@ CREATE TABLE IF NOT EXISTS sys_user (
 -- user_id 表达用户与 Agent 的一对多关系
 -- 建议采用软删除（status）而非物理删除：物理删除会受会话 RESTRICT 保护
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS agent (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'Agent ID',
     user_id BIGINT NOT NULL COMMENT '所属用户ID',

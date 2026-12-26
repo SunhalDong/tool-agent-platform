@@ -38,11 +38,7 @@ public class GlobalExceptionHandler {
         String msg = e.getBindingResult().getFieldErrors().stream()
                 .map(error -> error.getField() + " " + error.getDefaultMessage())
                 .collect(Collectors.joining("; "));
-<<<<<<< HEAD
         return jsonError(request, Result.error(ErrorCode.BAD_REQUEST, msg));
-=======
-        return Result.error(Result.PARAM_ERROR_CODE, msg);
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
     }
 
     /** 请求参数缺失、类型错误或 JSON 解析失败，统一返回 400 参数错误 */
