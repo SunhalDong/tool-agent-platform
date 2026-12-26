@@ -3,6 +3,7 @@ import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
+import { getCurrentUserId } from '@/utils/agent'
 import {
   createConversation,
   deleteConversation,
@@ -62,12 +63,11 @@ const createSubmitting = ref(false)
 const createFormRef = ref<FormInstance>()
 const createForm = reactive({
   agentId: 1,
-  userId: 1,
+  userId: getCurrentUserId(),
   title: '',
 })
 const createRules: FormRules = {
   agentId: [{ required: true, message: '请输入 agentId', trigger: 'blur' }],
-  userId: [{ required: true, message: '请输入 userId', trigger: 'blur' }],
   title: [{ max: 200, message: '标题长度不能超过 200', trigger: 'blur' }],
 }
 
@@ -171,7 +171,7 @@ function handleToggleIncludeTool(val: string | number | boolean) {
 
 function openCreateDialog() {
   createForm.agentId = presetAgentId() ?? 1
-  createForm.userId = filterUserId.value ?? 1
+  createForm.userId = getCurrentUserId()
   createForm.title = ''
   createVisible.value = true
 }
@@ -664,9 +664,6 @@ onMounted(() => {
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-position="top">
         <el-form-item label="智能体 ID（agentId）" prop="agentId">
           <el-input-number v-model="createForm.agentId" :min="1" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="用户 ID（userId）" prop="userId">
-          <el-input-number v-model="createForm.userId" :min="1" style="width: 100%" />
         </el-form-item>
         <el-form-item label="会话标题（可选）" prop="title">
           <el-input v-model="createForm.title" placeholder="不填默认为“新对话”" />

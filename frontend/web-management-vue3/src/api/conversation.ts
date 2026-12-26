@@ -1,3 +1,5 @@
+import { clearAuthSession, getStoredUser, getToken, redirectToLoginIfNeeded } from '@/utils/auth'
+
 export interface ApiResult<T> {
   code: string
   msg: string
@@ -96,6 +98,19 @@ export interface StreamHandlers {
 const API_PREFIX = '/apiaem'
 const BASE_PATH = '/api/v2/conversation'
 
+function applyAuthHeaders(headers: Headers) {
+  const token = getToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const user = getStoredUser()
+  if (user) headers.set('X-User-Id', String(user.id))
+}
+
+function handleUnauthorized(code: string) {
+  if (code !== '401') return
+  clearAuthSession()
+  redirectToLoginIfNeeded()
+}
+
 function buildQuery(params: Record<string, unknown>): string {
   const sp = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
@@ -112,6 +127,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json;charset=UTF-8')
   }
+  applyAuthHeaders(headers)
 
   const res = await fetch(`${API_PREFIX}${path}`, {
     ...options,
@@ -120,11 +136,16 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   })
 
   if (!res.ok) {
+    if (res.status === 401) {
+      clearAuthSession()
+      redirectToLoginIfNeeded()
+    }
     throw new Error(`HTTP 请求失败（${res.status}）`)
   }
 
   const json = (await res.json()) as ApiResult<T>
   if (String(json.code) !== '200') {
+    handleUnauthorized(String(json.code))
     throw new Error(json.code ? `[${json.code}] ${json.msg || '请求失败'}` : json.msg || '请求失败')
   }
   return json.content
@@ -200,10 +221,13 @@ export async function streamChat(
 ): Promise<void> {
   const response = await fetch(`${API_PREFIX}${BASE_PATH}/${id}/chat`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json;charset=UTF-8',
-      Accept: 'text/event-stream, application/json',
-    },
+    headers: (() => {
+      const headers = new Headers()
+      headers.set('Content-Type', 'application/json;charset=UTF-8')
+      headers.set('Accept', 'text/event-stream, application/json')
+      applyAuthHeaders(headers)
+      return headers
+    })(),
     credentials: 'include',
     body: JSON.stringify({ content }),
     signal: handlers.signal,
@@ -217,6 +241,7 @@ export async function streamChat(
     let message = `请求失败（${response.status}）`
     try {
       const json = JSON.parse(text) as Partial<ApiResult<unknown>>
+      handleUnauthorized(String(json.code ?? ''))
       if (json.msg) {
         message = json.code ? `[${json.code}] ${json.msg}` : json.msg
       }

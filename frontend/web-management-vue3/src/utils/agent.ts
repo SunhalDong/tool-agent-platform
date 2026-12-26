@@ -1,5 +1,7 @@
+import { getStoredUser } from './auth'
+
 export function getCurrentUserId() {
-  return Number(window.localStorage.getItem('devUserId') || '1')
+  return getStoredUser()?.id ?? Number(window.localStorage.getItem('devUserId') || '1')
 }
 
 export function formatAgentDate(value?: string | null) {

@@ -17,7 +17,14 @@ public class SysUserEntity {
 
     private String username;
 
+    /** 密码哈希（SHA-256 十六进制），登录校验使用 */
+    private String password;
+
     private String nickname;
+
+    private String email;
+
+    private String avatar;
 
     /** 状态：0禁用，1正常 */
     private Integer status;
