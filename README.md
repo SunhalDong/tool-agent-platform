@@ -125,26 +125,26 @@ PRD V1.0 的 MCP 部分比 v3.1 多了三处要求，已做如下增补（**改�
 
 扩展接口（规范表未列、PRD/前端需要）：`GET /{id}/tool`（已入库工具列表）、`GET /tag`（标签候选）、`PUT /{id}/status`（启停）、`PUT /{id}/public`（公开/私密切换）、`POST /{id}/publish`（发布版本）。
 
-业务错误码按规范：`400` 参数错误（含 `@Valid` 校验失败、JSON/路径/查询参数错误）→ `404` 服务不存在或已归档 → `409` 名称冲突 / 未同步工具就发布 → `1006` MCP Server 连接失败 → `500` 系统内部错误；用户不存在返回 `401`。错误码常量统一使用队友在 `common/Result.java` 中补充的 `*_CODE` 常量（如 `PARAM_ERROR_CODE`、`MCP_CONNECT_FAIL_CODE`），全局异常处理 `GlobalExceptionHandler` 已同步。
+业务错误码按规范：`400` 参数错误（含 `@Valid` 校验失败、JSON/路径/查询参数错误）→ `404` 服务不存在或已归档 → `409` 名称冲突 / 未同步工具就发布 → `1006` MCP Server 连接失败 → `500` 系统内部错误；用户不存在返回 `401`。错误码统一使用 `common/ErrorCode` 枚举（如 `BAD_REQUEST`、`UNAUTHORIZED`、`CONFLICT`、`NOT_FOUND`、`MCP_SERVER_CONNECT_FAILED`），由 `GlobalExceptionHandler` 统一转换成 `Result`。
 
 ### 本地验证步骤
 
 1. 建库建表 + 平台用户（MySQL 客户端依次执行，或用 `source`）：
-   - `sql/init.sql`（v3.1 + PRD 增补的 `is_public`、`cwd`，13 张表）
-   - 已有 v3.1 库：执行 `sql/migration_prd_mcp_columns.sql`
-   - `sql/seed.sql`（插入平台用户 `sys_user.id=1`）
+   - `sql/init.sql`（v3.1 + PRD 增补 `mcp_server.is_public` / `cwd` + 远端 `agent.is_public`，13 张表）
+   - 已有库升级：`sql/migration_prd_mcp_columns.sql`（MCP 两列）+ `sql/migration_agent_is_public.sql`（agent 新列）
+   - `sql/seed.sql`（插入平台用户 `admin / 123456`，password 为 SHA-256 哈希）
 2. 启动后端：`cd backend` → `mvn spring-boot:run`（`/health` 的 db 为 UP）
-3. 启动前端：`cd frontend/web-management-vue3` → `npm run dev` → 打开 <http://localhost:5173>
+3. 启动前端：`cd frontend/web-management-vue3` → `npm run dev` → 打开 <http://localhost:5173> → 用 **admin / 123456** 登录 → 顶部导航「MCP 服务管理」进入
 4. 启动演示 MCP 服务（两种方式任选）：
    - STDIO：无需常驻，JSON 配置 `{"command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo"}`
    - Streamable HTTP：`node tools/mcp-demo/server.js --http --port 9000`，JSON 配置 `{"url":"http://127.0.0.1:9000/mcp","type":"streamableHttp"}`
 5. 新建 MCP 服务（名称 `session_query`，简介 ≤60）→ 保存 → 测试连接 → 获取 MCP 工具列表 → 发布版本；列表可切换公开/私密、查看「服务使用」接入脚本
-6. 新建页「从 MCP JSON 导入」可选 `tools/mcp-demo/mcp-servers.example.json`；接口调试见 `backend/requests.http` 第 13~29 条
+6. 新建页「从 MCP JSON 导入」可选 `tools/mcp-demo/mcp-servers.example.json`；接口调试见 `backend/requests.http`：先 `0.1 登录` 拿 token，MCP 部分为第 22~38 条
 
 > 说明：
-> - 数据库基于 **v3.1**（`agent_init_v3.1.sql` + 队友提交 3d56b4a 的全局错误码常量），并按 PRD 增补 `mcp_server.is_public` 与 `mcp_server.cwd`。
-> - 项目尚未接入登录模块：请求头 `X-User-Id` 缺省为 `1`（平台用户）；PRD 只有一类用户，不做管理员/普通用户角色隔离。
-> - 前端 `src/api/http.ts` 的 baseURL 为同源空串，`src/api/mcp.ts` 直接写规范路径 `/api/v4/mcp-server/**`；开发环境由 `vite.config.ts` 把 `/api` 原样代理到 `http://localhost:8080`。
+> - 数据库基于 **v3.1**，并按 PRD 增补 `mcp_server.is_public` 与 `mcp_server.cwd`；远端 0b8952c 新增 `agent.is_public` 已同步进 `schema.sql` / `init.sql`。
+> - 已接入登录：前端登录后 `http.ts` 统一带 `Authorization: Bearer <token>` 与 `X-User-Id`；后端 `CurrentUserSupport` 解析 `X-User-Id`（缺省 1 = admin），MCP / Agent 共用；PRD 只有一类用户，不做管理员/普通用户角色隔离。
+> - 前端 `src/api/http.ts` 的 baseURL 为 `/api`，`src/api/mcp.ts` 使用 `/v4/mcp-server/**`；开发环境由 `vite.config.ts` 把 `/api` 代理到 `http://localhost:8080`；MCP 页面挂在登录后新布局的 `/mcp`、`/mcp/new`、`/mcp/:id/edit` 路由。
 
 ### 12/25 代码检查自查（MCP 模块）
 
@@ -163,3 +163,22 @@ PRD V1.0 的 MCP 部分比 v3.1 多了三处要求，已做如下增补（**改�
 | 提交信息写清楚 | 后续提交统一用 `type[模块] 描述` 格式，如 `refactor[MCP服务管理] ...`；之前本地未推送的提交消息保留原样（含 `feat(mcp): ...`，内容已写清楚） |
 
 > 说明：`HealthController` 的 `JdbcTemplate` 仅用于 `/health` 的 `select 1` 连通性探测，属于项目初始骨架、不在 MCP 模块内，未改动。
+
+### 12/26 合并远端 dev_3（登录 / Agent / ErrorCode）与 MCP 适配
+
+- 合并远端 `origin/dev_3` 最新提交（`0b8952c`，12 个新提交：用户登录认证、Agent 前后端、对话、`ErrorCode` 枚举重构、`agent.is_public` 等）。
+- 后端适配：
+  - MCP 代码错误码全部改为 `ErrorCode` 枚举（`BAD_REQUEST` / `UNAUTHORIZED` / `CONFLICT` / `NOT_FOUND` / `MCP_SERVER_CONNECT_FAILED`），`GlobalExceptionHandler` 使用远端新版；
+  - 公共实体/Mapper 采用远端版本，`McpServerEntity` 保留我们新增的 `cwd`、`isPublic` 字段；`SysUserEntity` 保留 `displayName()`；
+  - `McpServerController` 改用 `CurrentUserSupport.requireUserId(request)` 解析当前用户（与 AgentController 一致，缺省 1）；
+  - 保留 `dto/McpServerSaveRequest`、`IMcpClientService` / `McpClientServiceImpl`、枚举常量与 Lambda 查询等 12/25 整改成果。
+- 前端适配：
+  - 采用远端新布局（顶部导航、登录页、路由守卫）；`App.vue` 把「MCP 服务管理」从占位改为 `/mcp` 链接；
+  - `router/index.ts` 新增 `/mcp`、`/mcp/new`、`/mcp/:id/edit` 三条受保护路由，指向原 MCP 列表/编辑页；
+  - `api/mcp.ts` 改用远端 `get/post/put/del` 与 `/v4/mcp-server/**` 路径（baseURL `/api`）；测试连接、获取工具单独放宽超时；
+  - `assets/main.css` 保留 MCP 页面依赖的 `.page-header/.page-title/.panel/.filter-bar/.mono` 等公共样式；
+  - `vite.config.ts` 保留 Windows 轮询监听（`watch.usePolling`）。
+- 数据库：
+  - `agent` 表新增 `is_public`（来自远端 `0b8952c`），本地旧库已 `ALTER` 并新增 `sql/migration_agent_is_public.sql`；
+  - `sql/seed.sql` 的 admin 密码改为 `123456` 的 SHA-256 哈希，登录可用。
+- 回归结果：`mvn clean package` 通过；登录后 MCP 接口回归 **34/34 通过**；浏览器端到端（`admin/123456` 登录 → MCP 列表 → 工具抽屉 → 编辑页测试连接 → 新建 → 获取工具 → 发布 → 归档）无控制台报错。

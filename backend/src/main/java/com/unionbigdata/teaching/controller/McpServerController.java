@@ -1,6 +1,7 @@
 package com.unionbigdata.teaching.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.unionbigdata.teaching.common.CurrentUserSupport;
 import com.unionbigdata.teaching.common.Result;
 import com.unionbigdata.teaching.dto.McpServerSaveRequest;
 import com.unionbigdata.teaching.service.IMcpServerService;
@@ -12,6 +13,7 @@ import com.unionbigdata.teaching.vo.ToolVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,7 +21,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,7 +34,7 @@ import java.util.List;
  * 统一返回 {@link Result}，HTTP 状态码固定 200，成败看 code。
  * 业务错误码按规范：400 参数错误、401 未认证、404 资源不存在、409 资源冲突、1006 MCP Server 连接失败等。
  * <p>
- * 按 PRD：只做一类用户（平台用户），所有 MCP 服务归属当前平台账号（请求头 X-User-Id 缺省 1）；
+ * 当前用户统一由 {@link CurrentUserSupport} 解析（开发期 X-User-Id，缺省 1，与 Agent 模块一致）；
  * 可见范围用「公开/私密」（is_public）表达。
  */
 @Tag(name = "MCP 服务管理")
@@ -42,9 +43,11 @@ import java.util.List;
 public class McpServerController {
 
     private final IMcpServerService mcpServerService;
+    private final CurrentUserSupport currentUserSupport;
 
-    public McpServerController(IMcpServerService mcpServerService) {
+    public McpServerController(IMcpServerService mcpServerService, CurrentUserSupport currentUserSupport) {
         this.mcpServerService = mcpServerService;
+        this.currentUserSupport = currentUserSupport;
     }
 
     @Operation(summary = "分页查询 MCP 服务列表",
@@ -69,16 +72,16 @@ public class McpServerController {
     @Operation(summary = "新建 MCP 服务", description = "content 为新记录 ID；名称必填（英文/数字/下划线 ≤15），简介必填（≤60），归属当前平台用户")
     @PostMapping
     public Result<Long> create(@Valid @RequestBody McpServerSaveRequest vo,
-                               @RequestHeader(value = "X-User-Id", required = false, defaultValue = "1") Long userId) {
-        return Result.ok(mcpServerService.createMcpServer(vo, userId));
+                               HttpServletRequest request) {
+        return Result.ok(mcpServerService.createMcpServer(vo, currentUserSupport.requireUserId(request)));
     }
 
     @Operation(summary = "更新 MCP 服务基础信息、连接配置、标签与公开/私密")
     @PutMapping("/{id}")
     public Result<Void> update(@PathVariable Long id,
                                @Valid @RequestBody McpServerSaveRequest vo,
-                               @RequestHeader(value = "X-User-Id", required = false, defaultValue = "1") Long userId) {
-        mcpServerService.updateMcpServer(id, vo, userId);
+                               HttpServletRequest request) {
+        mcpServerService.updateMcpServer(id, vo, currentUserSupport.requireUserId(request));
         return Result.ok();
     }
 
@@ -135,9 +138,8 @@ public class McpServerController {
 
     @Operation(summary = "选择 MCP 服务", description = "规范接口 /option。供 Agent 编排页使用：启用中的公开服务或自己的服务 + 其启用中的工具")
     @GetMapping("/option")
-    public Result<List<McpServerOptionVO>> options(
-            @RequestHeader(value = "X-User-Id", required = false, defaultValue = "1") Long userId) {
-        return Result.ok(mcpServerService.listOptions(userId));
+    public Result<List<McpServerOptionVO>> options(HttpServletRequest request) {
+        return Result.ok(mcpServerService.listOptions(currentUserSupport.requireUserId(request)));
     }
 
 }
