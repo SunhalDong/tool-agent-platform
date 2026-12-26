@@ -1,4 +1,19 @@
-import { request } from './http'
+import http, { get, post, put, del } from './http'
+
+const MCP = '/v4/mcp-server'
+
+/** 测试连接 / 获取工具可能超过 axios 默认 20s，单独放宽超时 */
+function longGet<T>(url: string, timeout: number): Promise<T> {
+  return http.get(url, { timeout }) as unknown as Promise<T>
+}
+
+function longPost<T>(url: string, timeout: number): Promise<T> {
+  return http.post(url, undefined, { timeout }) as unknown as Promise<T>
+}
+
+function putParams<T>(url: string, params: Record<string, unknown>): Promise<T> {
+  return http.put(url, undefined, { params }) as unknown as Promise<T>
+}
 
 export type TransportType = 'STDIO' | 'STREAMABLE_HTTP' | 'SSE'
 
@@ -103,62 +118,58 @@ export interface McpServerOption {
 
 /** 分页查询 MCP 服务（关键字 / 标签 / 状态） */
 export function pageMcpServers(query: McpServerQuery) {
-  return request<PageResult<McpServer>>({
-    url: '/api/v4/mcp-server/page',
-    method: 'GET',
-    params: query,
-  })
+  return get<PageResult<McpServer>>(`${MCP}/page`, { ...query })
 }
 
 export function getMcpServer(id: number) {
-  return request<McpServer>({ url: `/api/v4/mcp-server/${id}`, method: 'GET' })
+  return get<McpServer>(`${MCP}/${id}`)
 }
 
 export function createMcpServer(data: McpServerSave) {
-  return request<number>({ url: '/api/v4/mcp-server', method: 'POST', data })
+  return post<number>(MCP, data)
 }
 
 export function updateMcpServer(id: number, data: McpServerSave) {
-  return request<void>({ url: `/api/v4/mcp-server/${id}`, method: 'PUT', data })
+  return put<void>(`${MCP}/${id}`, data)
 }
 
 export function deleteMcpServer(id: number) {
-  return request<void>({ url: `/api/v4/mcp-server/${id}`, method: 'DELETE' })
+  return del<void>(`${MCP}/${id}`)
 }
 
 export function updateMcpServerStatus(id: number, status: number) {
-  return request<void>({ url: `/api/v4/mcp-server/${id}/status`, method: 'PUT', params: { status } })
+  return putParams<void>(`${MCP}/${id}/status`, { status })
 }
 
 /** 公开 / 私密切换：0 私密，1 公开 */
 export function updateMcpServerPublic(id: number, isPublic: number) {
-  return request<void>({ url: `/api/v4/mcp-server/${id}/public`, method: 'PUT', params: { isPublic } })
+  return putParams<void>(`${MCP}/${id}/public`, { isPublic })
 }
 
 /** 发布 MCP 服务版本：返回新版本号（需先获取工具清单） */
 export function publishMcpServer(id: number) {
-  return request<string>({ url: `/api/v4/mcp-server/${id}/publish`, method: 'POST' })
+  return post<string>(`${MCP}/${id}/publish`)
 }
 
 /** 测试连接：成功返回结果对象；失败抛错（业务码 1006，错误信息为 msg） */
 export function testMcpConnection(id: number) {
-  return request<TestResult>({ url: `/api/v4/mcp-server/${id}/test`, method: 'POST' })
+  return longPost<TestResult>(`${MCP}/${id}/test`, 60_000)
 }
 
 /** 获取并同步工具清单（规范接口：GET /{id}/tool/sync）：调用 tools/list，写入 tool 表并返回最新清单 */
 export function syncMcpTools(id: number) {
-  return request<ToolItem[]>({ url: `/api/v4/mcp-server/${id}/tool/sync`, method: 'GET', timeout: 120_000 })
+  return longGet<ToolItem[]>(`${MCP}/${id}/tool/sync`, 120_000)
 }
 
 export function listMcpTools(id: number) {
-  return request<ToolItem[]>({ url: `/api/v4/mcp-server/${id}/tool`, method: 'GET' })
+  return get<ToolItem[]>(`${MCP}/${id}/tool`)
 }
 
 export function listMcpTags() {
-  return request<TagItem[]>({ url: '/api/v4/mcp-server/tag', method: 'GET' })
+  return get<TagItem[]>(`${MCP}/tag`)
 }
 
 /** 供 Agent 编排页挂载使用：启用中的服务 + 启用中的工具 */
 export function listMcpOptions() {
-  return request<McpServerOption[]>({ url: '/api/v4/mcp-server/option', method: 'GET' })
+  return get<McpServerOption[]>(`${MCP}/option`)
 }

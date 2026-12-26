@@ -3,27 +3,29 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
+import vueDevTools from 'vite-plugin-vue-devtools'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [
-    vue(),
-    vueJsx(),
-  ],
+  plugins: [vue(), vueJsx(), vueDevTools()],
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   server: {
+    host: '127.0.0.1',
     port: 5173,
-    // Windows 下部分编辑器的原子写入会让文件监听报 EBUSY，改用轮询更稳
     watch: {
+      // Windows 下防止文件监听触发 EBUSY，与之前 MCP 开发时保持一致
       usePolling: true,
-      interval: 300,
     },
     proxy: {
-      // 接口规范路径自带 /api 前缀（/api/v1、/api/v2、/api/v4 ...），原样转发到后端 8080
+      '/apiaem': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/apiaem/, ''),
+      },
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,

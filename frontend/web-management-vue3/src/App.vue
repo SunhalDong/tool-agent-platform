@@ -1,269 +1,68 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
-import { ChatDotRound, Connection, MagicStick, User } from '@element-plus/icons-vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
-const activeMenu = computed(() => (route.path.startsWith('/mcp') ? '/mcp' : route.path))
-const pageTitle = computed(() => (route.meta.title as string) || 'MCP 服务管理')
+const router = useRouter()
+const auth = useAuthStore()
+const isLoginPage = computed(() => route.path === '/login')
+
+async function handleLogout() {
+  await auth.logout()
+  ElMessage.success('已退出登录')
+  router.replace('/login')
+}
 </script>
 
 <template>
-  <el-container class="app-shell">
-    <el-aside width="220px" class="app-aside">
+  <RouterView v-if="isLoginPage" />
+  <div v-else class="app-shell">
+    <header class="app-header">
       <div class="brand">
-        <div class="brand-logo">A</div>
-        <div class="brand-text">
-          <strong title="智能体开发与工具集成平台">智能体开发平台</strong>
-          <span>Agent · Tool · Skill</span>
-        </div>
+        <span class="brand-mark">AI</span>
+        <span class="brand-text">智能体开发与工具集成平台</span>
       </div>
-
-      <div class="menu-label">工作台</div>
-      <el-menu
-        :default-active="activeMenu"
-        router
-        class="app-menu"
-        background-color="transparent"
-        text-color="#b8c4dc"
-        active-text-color="#ffffff"
-      >
-        <el-menu-item index="/mcp">
-          <el-icon><Connection /></el-icon>
-          <span>MCP 服务</span>
-          <span class="menu-badge">A3 · 李奕乐</span>
-        </el-menu-item>
-        <el-menu-item index="/agents" disabled>
-          <el-icon><User /></el-icon>
-          <span>Agent 管理</span>
-          <span class="menu-soon">开发中</span>
-        </el-menu-item>
-        <el-menu-item index="/skills" disabled>
-          <el-icon><MagicStick /></el-icon>
-          <span>Skill 管理</span>
-          <span class="menu-soon">开发中</span>
-        </el-menu-item>
-        <el-menu-item index="/chat" disabled>
-          <el-icon><ChatDotRound /></el-icon>
-          <span>对话</span>
-          <span class="menu-soon">开发中</span>
-        </el-menu-item>
-      </el-menu>
-
-      <div class="aside-footer">
-        <div class="aside-dot"></div>
-        <span>演示环境 · 本地 MySQL</span>
+      <nav class="top-nav" aria-label="主导航">
+        <RouterLink
+          to="/agents"
+          class="nav-item"
+          :class="{ active: route.path.startsWith('/agents') }"
+        >
+          Agent 管理
+        </RouterLink>
+        <RouterLink
+          to="/conversation"
+          class="nav-item"
+          :class="{ active: route.path.startsWith('/conversation') || route.path.startsWith('/chat') }"
+        >
+          对话管理
+        </RouterLink>
+        <RouterLink
+          to="/mcp"
+          class="nav-item"
+          :class="{ active: route.path.startsWith('/mcp') }"
+        >
+          MCP 服务管理
+        </RouterLink>
+        <span class="nav-item disabled" title="由其他模块负责">Skills 管理</span>
+        <RouterLink
+          to="/about"
+          class="nav-item"
+          :class="{ active: route.path.startsWith('/about') }"
+        >
+          关于
+        </RouterLink>
+      </nav>
+      <div class="header-user">
+        <span class="user-avatar">{{ auth.avatarText }}</span>
+        <span>{{ auth.displayName }}</span>
+        <el-button text size="small" @click="handleLogout">退出登录</el-button>
       </div>
-    </el-aside>
-
-    <el-container class="app-body">
-      <el-header class="app-header">
-        <div>
-          <div class="header-title">{{ pageTitle }}</div>
-          <div class="header-sub">智能体开发与工具集成平台 / {{ pageTitle }}</div>
-        </div>
-        <div class="header-user">
-          <el-avatar :size="30" class="header-avatar">李</el-avatar>
-          <div class="header-user-info">
-            <span class="header-user-name">李奕乐</span>
-            <span class="header-user-role">平台用户 · MCP 服务管理</span>
-          </div>
-        </div>
-      </el-header>
-
-      <el-main class="app-main">
-        <RouterView />
-      </el-main>
-    </el-container>
-  </el-container>
+    </header>
+    <main class="app-main">
+      <RouterView />
+    </main>
+  </div>
 </template>
-
-<style scoped>
-.app-shell {
-  height: 100vh;
-  overflow: hidden;
-}
-
-.app-aside {
-  display: flex;
-  flex-direction: column;
-  background:
-    radial-gradient(circle at 20% 0%, rgba(79, 110, 247, 0.28), transparent 55%),
-    linear-gradient(180deg, #1c2541 0%, #151c33 100%);
-  color: #fff;
-  padding: 18px 12px 16px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 8px 22px;
-}
-
-.brand-logo {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #6f8cff, #4f6ef7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 18px;
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(79, 110, 247, 0.4);
-  flex-shrink: 0;
-}
-
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.brand-text strong {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.2px;
-}
-
-.brand-text span {
-  font-size: 11px;
-  color: #93a3c4;
-  letter-spacing: 0.5px;
-}
-
-.menu-label {
-  padding: 0 12px 8px;
-  font-size: 11px;
-  color: #7c8bab;
-  letter-spacing: 1px;
-}
-
-.app-menu {
-  border-right: none;
-  background: transparent;
-}
-
-.app-menu :deep(.el-menu-item) {
-  height: 44px;
-  line-height: 44px;
-  border-radius: 9px;
-  margin-bottom: 4px;
-  padding: 0 12px !important;
-  font-size: 14px;
-}
-
-.app-menu :deep(.el-menu-item:hover) {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.app-menu :deep(.el-menu-item.is-active) {
-  background: linear-gradient(90deg, rgba(79, 110, 247, 0.95), rgba(79, 110, 247, 0.55));
-  box-shadow: 0 6px 16px rgba(79, 110, 247, 0.28);
-  font-weight: 600;
-}
-
-.app-menu :deep(.el-menu-item.is-disabled) {
-  opacity: 0.55;
-}
-
-.menu-badge,
-.menu-soon {
-  margin-left: auto;
-  font-size: 10px;
-  line-height: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #dbe4f7;
-}
-
-.menu-soon {
-  background: rgba(255, 255, 255, 0.08);
-  color: #9aa9c5;
-}
-
-.aside-footer {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 10px 2px;
-  font-size: 11px;
-  color: #8494b3;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.aside-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #34d399;
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
-}
-
-.app-body {
-  min-width: 0;
-  background: var(--app-bg);
-}
-
-.app-header {
-  height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--app-border);
-  padding: 0 26px;
-}
-
-.header-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: #111827;
-}
-
-.header-sub {
-  font-size: 11px;
-  color: #9ca3af;
-  margin-top: 2px;
-}
-
-.header-user {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.header-avatar {
-  background: linear-gradient(135deg, #6f8cff, #4f6ef7);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.header-user-info {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.header-user-name {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.header-user-role {
-  font-size: 11px;
-  color: #9ca3af;
-}
-
-.app-main {
-  padding: 22px 26px 30px;
-  overflow-y: auto;
-}
-</style>

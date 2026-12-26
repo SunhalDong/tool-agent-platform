@@ -3,7 +3,7 @@ package com.unionbigdata.teaching.mcp;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
-import com.unionbigdata.teaching.common.Result;
+import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.entity.McpServerEntity;
 import com.unionbigdata.teaching.enums.TransportType;
 import io.modelcontextprotocol.client.McpClient;
@@ -57,7 +57,7 @@ public class McpClientServiceImpl implements IMcpClientService {
     @Override
     public List<McpToolDescriptor> listTools(McpServerEntity server) {
         if (server == null) {
-            throw new BusinessException(Result.NOT_FOUND_CODE, "MCP 服务不存在");
+            throw new BusinessException(ErrorCode.NOT_FOUND, "MCP 服务不存在");
         }
         int timeoutSeconds = server.getTimeoutSeconds() == null || server.getTimeoutSeconds() <= 0
                 ? 30 : server.getTimeoutSeconds();
@@ -95,7 +95,7 @@ public class McpClientServiceImpl implements IMcpClientService {
             throw e;
         } catch (Throwable e) {
             log.warn("连接 MCP 服务失败，serverId={} name={}", server.getId(), server.getName(), e);
-            throw new BusinessException(Result.MCP_CONNECT_FAIL_CODE, "连接 MCP 服务失败：" + describeError(e));
+            throw new BusinessException(ErrorCode.MCP_SERVER_CONNECT_FAILED, "连接 MCP 服务失败：" + describeError(e));
         } finally {
             if (client != null) {
                 try {
@@ -111,12 +111,12 @@ public class McpClientServiceImpl implements IMcpClientService {
     private McpClientTransport buildTransport(McpServerEntity server, int timeoutSeconds) {
         TransportType type = TransportType.fromCode(server.getTransportType());
         if (type == null) {
-            throw new BusinessException(Result.PARAM_ERROR_CODE, "不支持的传输方式：" + server.getTransportType());
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的传输方式：" + server.getTransportType());
         }
         switch (type) {
             case STDIO -> {
                 if (isBlank(server.getCommand())) {
-                    throw new BusinessException(Result.PARAM_ERROR_CODE, "STDIO 传输方式需要填写启动命令 command");
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "STDIO 传输方式需要填写启动命令 command");
                 }
                 ServerParameters.Builder builder = ServerParameters.builder(server.getCommand().trim())
                         .args(parseArgs(server.getArgs()));
@@ -145,14 +145,14 @@ public class McpClientServiceImpl implements IMcpClientService {
                         .connectTimeout(Duration.ofSeconds(Math.min(timeoutSeconds, 15)))
                         .build();
             }
-            default -> throw new BusinessException(Result.PARAM_ERROR_CODE,
+            default -> throw new BusinessException(ErrorCode.BAD_REQUEST,
                     "不支持的传输方式：" + server.getTransportType());
         }
     }
 
     private URI parseUrl(String url) {
         if (isBlank(url)) {
-            throw new BusinessException(Result.PARAM_ERROR_CODE, "HTTP / SSE 传输方式需要填写服务地址 url");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "HTTP / SSE 传输方式需要填写服务地址 url");
         }
         try {
             URI uri = URI.create(url.trim());
@@ -164,7 +164,7 @@ public class McpClientServiceImpl implements IMcpClientService {
             }
             return uri;
         } catch (Exception e) {
-            throw new BusinessException(Result.PARAM_ERROR_CODE, "服务地址不合法：" + url + "（" + e.getMessage() + "）");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "服务地址不合法：" + url + "（" + e.getMessage() + "）");
         }
     }
 
@@ -195,7 +195,7 @@ public class McpClientServiceImpl implements IMcpClientService {
             });
             return args == null ? List.of() : args;
         } catch (Exception e) {
-            throw new BusinessException(Result.PARAM_ERROR_CODE, "启动参数 args 需为字符串数组，例如 [\"server.js\"]");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "启动参数 args 需为字符串数组，例如 [\"server.js\"]");
         }
     }
 
@@ -208,7 +208,7 @@ public class McpClientServiceImpl implements IMcpClientService {
             });
             return env == null ? Map.of() : env;
         } catch (Exception e) {
-            throw new BusinessException(Result.PARAM_ERROR_CODE, "环境变量 env 需为键值对象，例如 {\"KEY\":\"VALUE\"}");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "环境变量 env 需为键值对象，例如 {\"KEY\":\"VALUE\"}");
         }
     }
 

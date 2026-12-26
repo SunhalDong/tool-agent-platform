@@ -1,6 +1,17 @@
 # IntelliJ IDEA HTTP Client / VS Code REST Client 均可直接逐条执行。
 @host = http://localhost:8080
 
+
+### 0.1 登录（admin / 123456，content.token 为登录令牌；后续认证接口带 Authorization: Bearer <token>）
+POST {{host}}/api/v1/user/login
+Content-Type: application/json
+
+{"username":"admin","password":"123456"}
+
+### 0.2 当前登录用户（Authorization 从上面登录返回的 content.token 填入）
+GET {{host}}/api/v1/user/me
+Authorization: Bearer {{token}}
+
 ### 1 健康检查（db 为 UP 说明数据库已连通）
 GET {{host}}/health
 
@@ -52,6 +63,51 @@ Content-Type: application/json
 ### 12 删除用户
 DELETE {{host}}/user/1
 
+### =====================================================
+### 对话管理模块（9 个接口）
+### 注：创建会话前需保证 sys_user 与 agent 表已有对应记录
+### =====================================================
+
+### 13 创建会话
+POST {{host}}/api/v2/conversation
+Content-Type: application/json
+
+{"agentId": 1, "userId": 1, "title": "新对话"}
+
+### 14 查询会话列表（支持分页与筛选）
+GET {{host}}/api/v2/conversation?page=1&size=20&userId=1
+
+### 15 获取会话详情
+GET {{host}}/api/v2/conversation/1
+
+### 16 修改会话标题
+PUT {{host}}/api/v2/conversation/1
+Content-Type: application/json
+
+{"title": "MySQL 外键与约束排查"}
+
+### 17 获取历史消息（按 sequence 升序分页）
+GET {{host}}/api/v2/conversation/1/message?page=1&size=50&includeTool=true
+
+### 18 发送消息并流式返回（SSE，需先配置 MODEL_BASE_URL / MODEL_API_KEY / MODEL_ID）
+POST {{host}}/api/v2/conversation/1/chat
+Content-Type: application/json
+Accept: text/event-stream
+
+{"content": "你好，请介绍一下你自己"}
+
+### 19 中止正在生成的对话
+POST {{host}}/api/v2/conversation/1/stop
+
+### 20 对消息点赞 / 点踩 / 取消（1=点赞，-1=点踩，null=取消）
+PUT {{host}}/api/v2/message/1/feedback
+Content-Type: application/json
+
+{"feedback": 1}
+
+### 21 删除会话（级联删除历史消息）
+DELETE {{host}}/api/v2/conversation/1
+
 
 # =====================================================================
 # MCP 服务管理（任务 3.1 / 3.2 / 3.3）—— 按 PRD V1.0 + 《接口规范》对齐
@@ -67,84 +123,84 @@ DELETE {{host}}/user/1
 # 标「扩展」的是规范表之外补充的接口（前端展示/原型需要）
 # =====================================================================
 
-### 13 分页查询 MCP 服务列表  [规范] GET /api/v4/mcp-server/page
+### 22 分页查询 MCP 服务列表  [规范] GET /api/v4/mcp-server/page
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10
 
-### 14 关键字搜索（名称 / 简介模糊匹配）
+### 23 关键字搜索（名称 / 简介模糊匹配）
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10&keyword=会话
 
-### 15 按标签筛选
+### 24 按标签筛选
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10&tag=查询
 
-### 16 按状态筛选：连接状态 health（ok 可用 / fail 异常 / none 待检测）
+### 25 按状态筛选：连接状态 health（ok 可用 / fail 异常 / none 待检测）
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10&health=ok
 
-### 16.1 按启用状态筛选（1 启用，0 禁用；已归档 status=2 默认不返回）
+### 25.1 按启用状态筛选（1 启用，0 禁用；已归档 status=2 默认不返回）
 GET {{host}}/api/v4/mcp-server/page?page=1&size=10&status=1
 
-### 17 查询 MCP 服务详情  [规范] GET /api/v4/mcp-server/{id}
+### 26 查询 MCP 服务详情  [规范] GET /api/v4/mcp-server/{id}
 GET {{host}}/api/v4/mcp-server/1
 
-### 18 查询全部标签（扩展：筛选与表单候选项）
+### 27 查询全部标签（扩展：筛选与表单候选项）
 GET {{host}}/api/v4/mcp-server/tag
 
-### 19 新建 MCP 服务（STDIO + JSON 配置）  [规范] POST /api/v4/mcp-server
+### 28 新建 MCP 服务（STDIO + JSON 配置）  [规范] POST /api/v4/mcp-server
 # 名称只能用英文/数字/下划线 ≤15；简介必填 ≤60；args 相对路径配合 cwd 使用（cwd 为子进程工作目录）
 POST {{host}}/api/v4/mcp-server
 Content-Type: application/json
 
 {"name":"session_query","description":"获取当前会话的历史消息，用于对话整理前核实","transportType":"STDIO","command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo","timeoutSeconds":30,"status":1,"isPublic":1,"tags":["查询","会话"]}
 
-### 20 新建 MCP 服务（STREAMABLE_HTTP 示例）
+### 29 新建 MCP 服务（STREAMABLE_HTTP 示例）
 # 先运行 node tools/mcp-demo/server.js --http --port 9000
 POST {{host}}/api/v4/mcp-server
 Content-Type: application/json
 
 {"name":"knowledge_base","description":"按关键词检索平台使用手册与常见问题","transportType":"STREAMABLE_HTTP","url":"http://127.0.0.1:9000/mcp","timeoutSeconds":20,"status":1,"isPublic":1,"tags":["查询","知识库"]}
 
-### 20.1 校验示例：名称不合规（中文/超长）→ 400
+### 29.1 校验示例：名称不合规（中文/超长）→ 400
 POST {{host}}/api/v4/mcp-server
 Content-Type: application/json
 
 {"name":"会话查询服务","description":"名称不符合英文下划线规则","transportType":"STDIO","command":"node"}
 
-### 20.2 校验示例：简介为空或超过 60 字 → 400
+### 29.2 校验示例：简介为空或超过 60 字 → 400
 POST {{host}}/api/v4/mcp-server
 Content-Type: application/json
 
 {"name":"bad_desc","description":"","transportType":"STDIO","command":"node"}
 
-### 21 更新 MCP 服务基础信息、配置、标签与公开/私密  [规范] PUT /api/v4/mcp-server/{id}
+### 30 更新 MCP 服务基础信息、配置、标签与公开/私密  [规范] PUT /api/v4/mcp-server/{id}
 PUT {{host}}/api/v4/mcp-server/1
 Content-Type: application/json
 
 {"name":"session_query","description":"获取当前会话的历史消息（已更新）","transportType":"STDIO","command":"node","args":["server.js"],"cwd":"E:/cuit/校内实习/tool-agent-platform/tools/mcp-demo","timeoutSeconds":30,"status":1,"isPublic":0,"tags":["查询","会话"]}
 
-### 22 启用 / 禁用（扩展：0 禁用，1 启用）
+### 31 启用 / 禁用（扩展：0 禁用，1 启用）
 PUT {{host}}/api/v4/mcp-server/1/status?status=1
 
-### 23 公开 / 私密切换（扩展：isPublic 0 私密，1 公开）
+### 32 公开 / 私密切换（扩展：isPublic 0 私密，1 公开）
 PUT {{host}}/api/v4/mcp-server/1/public?isPublic=1
 
-### 24 测试连接  [规范] POST /api/v4/mcp-server/{id}/test
+### 33 测试连接  [规范] POST /api/v4/mcp-server/{id}/test
 # 成功返回 content.ok=true、toolCount、latencyMs；失败返回业务码 1006（连接失败）或 400（配置错误）
 POST {{host}}/api/v4/mcp-server/1/test
 
-### 25 获取 MCP 工具列表（同步）  [规范] GET /api/v4/mcp-server/{id}/tool/sync
+### 34 获取 MCP 工具列表（同步）  [规范] GET /api/v4/mcp-server/{id}/tool/sync
 # 调用 MCP 服务 tools/list，写入 tool 表；连接失败返回 1006
 GET {{host}}/api/v4/mcp-server/1/tool/sync
 
-### 26 查询某 MCP 服务已入库的工具列表（扩展：前端卡片/抽屉/编辑页展示用）
+### 35 查询某 MCP 服务已入库的工具列表（扩展：前端卡片/抽屉/编辑页展示用）
 GET {{host}}/api/v4/mcp-server/1/tool
 
-### 27 选择 MCP 服务  [规范] GET /api/v4/mcp-server/option
+### 36 选择 MCP 服务  [规范] GET /api/v4/mcp-server/option
 # 供 Agent 编排页使用：启用中的公开服务或自己的服务 + 其启用中的工具
 GET {{host}}/api/v4/mcp-server/option
 
-### 28 删除 MCP 服务  [规范] DELETE /api/v4/mcp-server/{id}
+### 37 删除 MCP 服务  [规范] DELETE /api/v4/mcp-server/{id}
 # v3.1 语义 = 归档：status=2、改名、解除挂载/授权、停用工具，不物理删行
 DELETE {{host}}/api/v4/mcp-server/1
 
-### 29 发布 MCP 服务版本（PRD：顶部「发布版本」）
+### 38 发布 MCP 服务版本（PRD：顶部「发布版本」）
 # 需先获取工具列表；版本号 1.0.0 → 1.0.1，写入 published_version / published_at
 POST {{host}}/api/v4/mcp-server/1/publish

@@ -1,42 +1,72 @@
-import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
+import axios from 'axios'
+import type { AxiosError, InternalAxiosRequestConfig } from 'axios'
+import { ElMessage } from 'element-plus'
+import { clearAuthSession, getStoredUser, getToken, redirectToLoginIfNeeded } from '@/utils/auth'
 
-/** 后端统一响应体：{ code, msg, content }，code === '200' 表示成功 */
-export interface ApiResult<T> {
+interface ResultBody<T = unknown> {
   code: string
   msg: string
   content: T
 }
 
 const http = axios.create({
-  // 接口规范里的路径自带 /api 前缀（如 /api/v4/mcp-server/page），这里不再额外加前缀；
-  // 开发环境由 vite.config.ts 的 /api 代理转发到后端 8080。
-  baseURL: '',
-  timeout: 60_000,
+  baseURL: '/api',
+  timeout: 20000,
 })
 
-/**
- * 统一请求方法：成功返回 content，失败抛出带中文提示的 Error。
- * 业务失败（code !== '200'）用后端 msg 提示；网络错误给出可操作的提示。
- */
-export async function request<T>(config: AxiosRequestConfig): Promise<T> {
-  let response
-  try {
-    response = await http.request<ApiResult<T>>(config)
-  } catch (error) {
-    const axiosError = error as AxiosError
-    if (axiosError.response) {
-      throw new Error(`请求失败（HTTP ${axiosError.response.status}），请查看后端控制台日志`)
+http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const token = getToken()
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`)
+  }
+  // 兼容尚未改造的 X-User-Id 接口：优先取登录后的用户 ID
+  const fallbackUserId = window.localStorage.getItem('devUserId') || '1'
+  config.headers.set('X-User-Id', String(getStoredUser()?.id ?? fallbackUserId))
+  return config
+})
+
+http.interceptors.response.use(
+  (response) => {
+    const body = response.data as ResultBody
+    if (body && typeof body === 'object' && 'code' in body) {
+      if (String(body.code) === '200') {
+        return body.content as never
+      }
+      if (String(body.code) === '401') {
+        clearAuthSession()
+        redirectToLoginIfNeeded()
+      }
+      const message = body.msg || '操作失败'
+      ElMessage.error(message)
+      return Promise.reject(new Error(message))
     }
-    throw new Error('无法连接后端服务，请确认后端已在 http://localhost:8080 启动')
-  }
-  const body = response.data
-  if (!body || typeof body !== 'object') {
-    throw new Error('后端返回数据格式不正确')
-  }
-  if (body.code !== '200') {
-    throw new Error(body.msg || '请求失败')
-  }
-  return body.content
+    return response.data as never
+  },
+  (error: AxiosError<ResultBody>) => {
+    if (error.response?.status === 401) {
+      clearAuthSession()
+      redirectToLoginIfNeeded()
+    }
+    const message = error.response?.data?.msg || error.message || '网络请求失败'
+    ElMessage.error(message)
+    return Promise.reject(error)
+  },
+)
+
+export function get<T>(url: string, params?: Record<string, unknown>): Promise<T> {
+  return http.get(url, { params }) as unknown as Promise<T>
+}
+
+export function post<T>(url: string, data?: unknown): Promise<T> {
+  return http.post(url, data) as unknown as Promise<T>
+}
+
+export function put<T>(url: string, data?: unknown): Promise<T> {
+  return http.put(url, data) as unknown as Promise<T>
+}
+
+export function del<T>(url: string): Promise<T> {
+  return http.delete(url) as unknown as Promise<T>
 }
 
 export default http
