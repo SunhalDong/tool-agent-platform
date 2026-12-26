@@ -1,21 +1,39 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '../views/HomeView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
-      name: 'home',
-      component: HomeView,
+      redirect: '/agents',
     },
     {
-      path: '/about',
-      name: 'about',
-      // route level code-splitting
-      // this generates a separate chunk (About.[hash].js) for this route
-      // which is lazy-loaded when the route is visited.
-      component: () => import('../views/AboutView.vue'),
+      path: '/agents',
+      name: 'agent-list',
+      component: () => import('../views/agent/AgentListView.vue'),
+      meta: { title: 'Agent管理' },
+    },
+    {
+      path: '/agents/new',
+      name: 'agent-new',
+      component: () => import('../views/agent/AgentEditView.vue'),
+      meta: { title: '新建Agent' },
+    },
+    {
+      path: '/agents/:id/edit',
+      name: 'agent-edit',
+      component: () => import('../views/agent/AgentEditView.vue'),
+      meta: { title: '编辑Agent' },
+    },
+    {
+      path: '/chat',
+      name: 'agent-chat-entry',
+      component: () => import('../views/agent/AgentChatEntryView.vue'),
+      meta: { title: '对话' },
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/agents',
     },
   ],
 })
