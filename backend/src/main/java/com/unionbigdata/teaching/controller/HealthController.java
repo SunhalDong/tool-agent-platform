@@ -18,7 +18,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/health")
 public class HealthController {
-
+    
     private final JdbcTemplate jdbcTemplate;
 
     public HealthController(JdbcTemplate jdbcTemplate) {

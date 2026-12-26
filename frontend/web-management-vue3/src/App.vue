@@ -19,14 +19,21 @@ const route = useRoute()
         >
           Agent 管理
         </RouterLink>
+        <RouterLink
+          to="/conversation"
+          class="nav-item"
+          :class="{ active: route.path.startsWith('/conversation') || route.path.startsWith('/chat') }"
+        >
+          对话管理
+        </RouterLink>
         <span class="nav-item disabled" title="由其他模块负责">MCP 服务管理</span>
         <span class="nav-item disabled" title="由其他模块负责">Skills 管理</span>
         <RouterLink
-          to="/chat"
+          to="/about"
           class="nav-item"
-          :class="{ active: route.path.startsWith('/chat') }"
+          :class="{ active: route.path.startsWith('/about') }"
         >
-          对话
+          关于
         </RouterLink>
       </nav>
       <div class="header-user">

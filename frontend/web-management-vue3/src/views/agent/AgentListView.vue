@@ -119,7 +119,7 @@ async function goChat(row: AgentListVO) {
   } catch {
     // 最近使用记录失败不影响进入对话入口
   }
-  router.push({ path: '/chat', query: { agentId: row.id } })
+  router.push({ path: '/conversation', query: { agentId: row.id } })
 }
 
 async function handleVisibilityChange(row: AgentListVO, value: string | number | boolean) {

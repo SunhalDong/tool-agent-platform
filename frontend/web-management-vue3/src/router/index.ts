@@ -5,7 +5,7 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      redirect: '/agents',
+      redirect: '/conversation',
     },
     {
       path: '/agents',
@@ -26,10 +26,17 @@ const router = createRouter({
       meta: { title: '编辑Agent' },
     },
     {
-      path: '/chat',
-      name: 'agent-chat-entry',
-      component: () => import('../views/agent/AgentChatEntryView.vue'),
-      meta: { title: '对话' },
+      path: '/conversation',
+      alias: '/chat',
+      name: 'conversation',
+      component: () => import('../views/ConversationView.vue'),
+      meta: { title: '对话管理' },
+    },
+    {
+      path: '/about',
+      name: 'about',
+      component: () => import('../views/AboutView.vue'),
+      meta: { title: '关于' },
     },
     {
       path: '/:pathMatch(.*)*',
