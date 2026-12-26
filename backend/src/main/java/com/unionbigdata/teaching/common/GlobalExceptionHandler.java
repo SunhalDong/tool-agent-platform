@@ -29,7 +29,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> business(HttpServletRequest request, BusinessException e) {
         log.warn("业务异常 [{}]：{}", e.getCode(), e.getMessage());
-        return jsonError(request, Result.error(e.getCode(), e.getMessage()));
+        return jsonError(request, Result.error(e.getErrorCode(), e.getMessage()));
     }
 
     /** 参数校验异常：@Valid 校验 @RequestBody 失败时抛出，返回 400 参数错误 */
