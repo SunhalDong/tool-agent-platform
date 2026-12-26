@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS agent (
     published_at DATETIME DEFAULT NULL COMMENT '最近发布时间',
     updated_by BIGINT DEFAULT NULL COMMENT '最后更新人ID',
     status TINYINT NOT NULL DEFAULT 0 COMMENT '状态：0草稿，1已发布，2已下线',
+    is_public TINYINT NOT NULL DEFAULT 0 COMMENT '是否公开：0私密，1公开',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -136,6 +137,7 @@ CREATE TABLE IF NOT EXISTS agent (
     CONSTRAINT chk_agent_output_format
         CHECK (output_format IN ('text', 'markdown', 'json')),
     CONSTRAINT chk_agent_deep_thinking CHECK (deep_thinking IN (0, 1)),
+    CONSTRAINT chk_agent_is_public CHECK (is_public IN (0, 1)),
     CONSTRAINT fk_agent_updated_by
         FOREIGN KEY (updated_by) REFERENCES sys_user (id)
         ON DELETE SET NULL ON UPDATE CASCADE

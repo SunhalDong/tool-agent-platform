@@ -1,21 +1,6 @@
--- =====================================================
--- 智能体开发与工具集成平台 - 数据库初始化脚本
--- MySQL 8.0.16+（CHECK 约束需 8.0.16 及以上才真正生效）
--- 核心实体：sys_user、agent、skill、mcp_server、tool、conversation、message、tag
--- 关联实体：agent_mcp、agent_tool、agent_skill、entity_tag、user_agent_recent
--- 手动初始化：mysql -u root -p < sql/init.sql
--- 说明：backend 启动时也会自动执行 backend/src/main/resources/schema.sql（仅建表部分），改表时两处需保持同步。
--- =====================================================
+-- 建表脚本。spring.sql.init.mode=always 时每次启动幂等执行；新增表请沿用 CREATE TABLE IF NOT EXISTS。
+-- 仓库根目录 sql/init.sql 是手动建库脚本，建表部分与此文件一致，改表时两处需保持同步。
 
-CREATE DATABASE IF NOT EXISTS agent
-    DEFAULT CHARACTER SET utf8mb4
-    DEFAULT COLLATE utf8mb4_unicode_ci;
-
-<<<<<<< HEAD
-USE agent;
-
--- 1. 用户表
-=======
 -- =====================================================
 -- 智能体开发与工具集成平台 - 数据库初始化脚本
 -- MySQL 8.0.16+（CHECK 约束需 8.0.16 及以上才真正生效）
@@ -79,7 +64,6 @@ USE agent;
 -- =====================================================
 -- 1. 用户表
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS sys_user (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '用户ID',
     username VARCHAR(50) NOT NULL COMMENT '用户名',
@@ -129,6 +113,7 @@ CREATE TABLE IF NOT EXISTS agent (
     published_at DATETIME DEFAULT NULL COMMENT '最近发布时间',
     updated_by BIGINT DEFAULT NULL COMMENT '最后更新人ID',
     status TINYINT NOT NULL DEFAULT 0 COMMENT '状态：0草稿，1已发布，2已下线',
+    is_public TINYINT NOT NULL DEFAULT 0 COMMENT '是否公开：0私密，1公开',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -136,20 +121,6 @@ CREATE TABLE IF NOT EXISTS agent (
     KEY idx_agent_user_id (user_id),
     KEY idx_agent_status (status),
     UNIQUE KEY uk_agent_user_name (user_id, name),
-<<<<<<< HEAD
-    CONSTRAINT fk_agent_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_agent_temperature CHECK (temperature >= 0.00 AND temperature <= 2.00),
-    CONSTRAINT chk_agent_max_tokens CHECK (max_tokens > 0),
-    CONSTRAINT chk_agent_top_p CHECK (top_p >= 0.00 AND top_p <= 1.00),
-    CONSTRAINT chk_agent_history_rounds CHECK (history_rounds >= 0),
-    CONSTRAINT chk_agent_status CHECK (status IN (0, 1, 2)),
-    CONSTRAINT chk_agent_output_format CHECK (output_format IN ('text', 'markdown', 'json')),
-    CONSTRAINT chk_agent_deep_thinking CHECK (deep_thinking IN (0, 1)),
-    CONSTRAINT fk_agent_updated_by FOREIGN KEY (updated_by) REFERENCES sys_user (id) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent智能体表';
-
--- 3. Skill 技能表
-=======
     CONSTRAINT fk_agent_user
         FOREIGN KEY (user_id) REFERENCES sys_user (id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -166,6 +137,7 @@ CREATE TABLE IF NOT EXISTS agent (
     CONSTRAINT chk_agent_output_format
         CHECK (output_format IN ('text', 'markdown', 'json')),
     CONSTRAINT chk_agent_deep_thinking CHECK (deep_thinking IN (0, 1)),
+    CONSTRAINT chk_agent_is_public CHECK (is_public IN (0, 1)),
     CONSTRAINT fk_agent_updated_by
         FOREIGN KEY (updated_by) REFERENCES sys_user (id)
         ON DELETE SET NULL ON UPDATE CASCADE
@@ -179,7 +151,6 @@ CREATE TABLE IF NOT EXISTS agent (
 -- 3. Skill 技能表
 -- Skill 作为独立资源保存，可被多个 Agent 复用；同一用户下 name + version 唯一
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS skill (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'Skill ID',
     user_id BIGINT NOT NULL COMMENT '拥有人ID',
@@ -200,15 +171,6 @@ CREATE TABLE IF NOT EXISTS skill (
     UNIQUE KEY uk_skill_user_name_version (user_id, name, version),
     KEY idx_skill_status (status),
     KEY idx_skill_user_id (user_id),
-<<<<<<< HEAD
-    CONSTRAINT fk_skill_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT fk_skill_updated_by FOREIGN KEY (updated_by) REFERENCES sys_user (id) ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT chk_skill_status CHECK (status IN (0, 1)),
-    CONSTRAINT chk_skill_source_type CHECK (source_type IN ('INTERNAL', 'EXTERNAL'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Skill技能表';
-
--- 4. MCP Server 服务表
-=======
     CONSTRAINT fk_skill_user
         FOREIGN KEY (user_id) REFERENCES sys_user (id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -231,7 +193,6 @@ CREATE TABLE IF NOT EXISTS skill (
 -- 0 与 2 下其全部工具都不进入候选集；服务一律归档，禁止物理删除，保证 tool 的外键不断。
 -- 注意：status 仅表达启用/禁用/归档，不表达草稿/发布流（虽有 published_* 字段）。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS mcp_server (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'MCP服务ID',
     user_id BIGINT NOT NULL COMMENT '拥有人ID',
@@ -256,21 +217,6 @@ CREATE TABLE IF NOT EXISTS mcp_server (
     PRIMARY KEY (id),
     UNIQUE KEY uk_mcp_server_user_name (user_id, name),
     KEY idx_mcp_server_status (status),
-<<<<<<< HEAD
-    CONSTRAINT fk_mcp_server_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT fk_mcp_server_updated_by FOREIGN KEY (updated_by) REFERENCES sys_user (id) ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT chk_mcp_server_transport CHECK (transport_type IN ('STDIO', 'STREAMABLE_HTTP', 'SSE')),
-    CONSTRAINT chk_mcp_server_status CHECK (status IN (0, 1, 2)),
-    CONSTRAINT chk_mcp_server_timeout CHECK (timeout_seconds > 0),
-    CONSTRAINT chk_mcp_server_health CHECK (health_status IS NULL OR health_status IN ('ok', 'fail')),
-    CONSTRAINT chk_mcp_server_endpoint CHECK (
-        (transport_type = 'STDIO' AND command IS NOT NULL AND CHAR_LENGTH(command) > 0)
-        OR (transport_type IN ('STREAMABLE_HTTP', 'SSE') AND url IS NOT NULL AND CHAR_LENGTH(url) > 0)
-    )
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MCP服务登记表';
-
--- 5. Tool 工具表
-=======
     CONSTRAINT fk_mcp_server_user
         FOREIGN KEY (user_id) REFERENCES sys_user (id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -309,7 +255,6 @@ CREATE TABLE IF NOT EXISTS mcp_server (
 -- 故 fk_tool_mcp_server 只写 ON DELETE RESTRICT（不写 ON UPDATE CASCADE）；mcp_server.id 自增不变。
 -- tool_code 平台内全局唯一，且是执行器路由键；建议使用 builtin_ / custom_ / mcp_<id>_ 前缀。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS tool (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'Tool ID',
     tool_code VARCHAR(100) NOT NULL COMMENT '工具唯一编码（全局唯一，执行器路由键）',
@@ -330,20 +275,6 @@ CREATE TABLE IF NOT EXISTS tool (
     KEY idx_tool_type_status (tool_type, status),
     KEY idx_tool_user_id (user_id),
     KEY idx_tool_name (name),
-<<<<<<< HEAD
-    CONSTRAINT fk_tool_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT fk_tool_mcp_server FOREIGN KEY (mcp_server_id) REFERENCES mcp_server (id) ON DELETE RESTRICT,
-    CONSTRAINT chk_tool_usage_count CHECK (usage_count >= 0),
-    CONSTRAINT chk_tool_type CHECK (tool_type IN ('MCP', 'BUILTIN', 'CUSTOM')),
-    CONSTRAINT chk_tool_status CHECK (status IN (0, 1)),
-    CONSTRAINT chk_tool_server_relation CHECK (
-        (tool_type = 'MCP' AND mcp_server_id IS NOT NULL)
-        OR (tool_type IN ('BUILTIN', 'CUSTOM') AND mcp_server_id IS NULL)
-    )
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='独立工具管理表';
-
--- 6. Agent-MCP 挂载关系表
-=======
     CONSTRAINT fk_tool_user
         FOREIGN KEY (user_id) REFERENCES sys_user (id)
         ON DELETE SET NULL ON UPDATE CASCADE,
@@ -373,7 +304,6 @@ CREATE TABLE IF NOT EXISTS tool (
 -- mcp_server 外键保持 RESTRICT：服务只能归档（status=2），禁止物理删除；
 -- 归档前业务层需先删除挂载记录（见头部归档流程）。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS agent_mcp (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联ID',
     agent_id BIGINT NOT NULL COMMENT 'Agent ID',
@@ -382,13 +312,6 @@ CREATE TABLE IF NOT EXISTS agent_mcp (
     PRIMARY KEY (id),
     UNIQUE KEY uk_agent_mcp (agent_id, mcp_server_id),
     KEY idx_agent_mcp_server_id (mcp_server_id),
-<<<<<<< HEAD
-    CONSTRAINT fk_agent_mcp_agent FOREIGN KEY (agent_id) REFERENCES agent (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_agent_mcp_server FOREIGN KEY (mcp_server_id) REFERENCES mcp_server (id) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent挂载MCP服务关联表（仅挂载关系，不含启停）';
-
--- 6.1 Agent-Tool 授权表（统一白名单）
-=======
     CONSTRAINT fk_agent_mcp_agent
         FOREIGN KEY (agent_id) REFERENCES agent (id)
         ON DELETE CASCADE ON UPDATE CASCADE,
@@ -410,7 +333,6 @@ CREATE TABLE IF NOT EXISTS agent_mcp (
 --      服务新增同步工具默认不自动授权；与 agent_mcp 的挂载关系任一缺失都不可用。
 -- 服务归档（status=2）前，业务层应删除其工具对应的 agent_tool 授权记录（见头部归档流程）。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS agent_tool (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联ID',
     agent_id BIGINT NOT NULL COMMENT 'Agent ID',
@@ -422,14 +344,6 @@ CREATE TABLE IF NOT EXISTS agent_tool (
     PRIMARY KEY (id),
     UNIQUE KEY uk_agent_tool (agent_id, tool_id),
     KEY idx_agent_tool_tool_id (tool_id),
-<<<<<<< HEAD
-    CONSTRAINT fk_agent_tool_agent FOREIGN KEY (agent_id) REFERENCES agent (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_agent_tool_tool FOREIGN KEY (tool_id) REFERENCES tool (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT chk_agent_tool_enabled CHECK (enabled IN (0, 1))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent工具授权白名单表';
-
--- 7. Agent-Skill 关联表
-=======
     CONSTRAINT fk_agent_tool_agent
         FOREIGN KEY (agent_id) REFERENCES agent (id)
         ON DELETE CASCADE ON UPDATE CASCADE,
@@ -447,7 +361,6 @@ CREATE TABLE IF NOT EXISTS agent_tool (
 -- 7. Agent-Skill 关联表
 -- Agent 与 Skill：多对多
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS agent_skill (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联ID',
     agent_id BIGINT NOT NULL COMMENT 'Agent ID',
@@ -458,15 +371,6 @@ CREATE TABLE IF NOT EXISTS agent_skill (
     PRIMARY KEY (id),
     UNIQUE KEY uk_agent_skill (agent_id, skill_id),
     KEY idx_agent_skill_skill_id (skill_id),
-<<<<<<< HEAD
-    CONSTRAINT fk_agent_skill_agent FOREIGN KEY (agent_id) REFERENCES agent (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_agent_skill_skill FOREIGN KEY (skill_id) REFERENCES skill (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_agent_skill_enabled CHECK (enabled IN (0, 1)),
-    CONSTRAINT chk_agent_skill_sort_order CHECK (sort_order >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent与Skill多对多关联表';
-
--- 8. Conversation 对话会话表
-=======
     CONSTRAINT fk_agent_skill_agent
         FOREIGN KEY (agent_id) REFERENCES agent (id)
         ON DELETE CASCADE ON UPDATE CASCADE,
@@ -489,7 +393,6 @@ CREATE TABLE IF NOT EXISTS agent_skill (
 -- Agent 外键使用 RESTRICT：Agent 采用软删除；存在会话的 Agent 禁止物理删除，
 -- 避免级联清空用户的全部历史消息。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS conversation (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '会话ID',
     agent_id BIGINT NOT NULL COMMENT '所属Agent ID',
@@ -503,14 +406,6 @@ CREATE TABLE IF NOT EXISTS conversation (
     KEY idx_conversation_agent_id (agent_id),
     KEY idx_conversation_user_id (user_id),
     KEY idx_conversation_updated_at (updated_at),
-<<<<<<< HEAD
-    CONSTRAINT fk_conversation_agent FOREIGN KEY (agent_id) REFERENCES agent (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT fk_conversation_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_conversation_status CHECK (status IN (0, 1))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对话会话表';
-
--- 9. Message 消息表
-=======
     CONSTRAINT fk_conversation_agent
         FOREIGN KEY (agent_id) REFERENCES agent (id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -536,7 +431,6 @@ CREATE TABLE IF NOT EXISTS conversation (
 -- tool_name 为快照；tool 删除后 tool_id 可置空但历史仍可读（服务归档不删除工具行）。
 -- token_usage 由 prompt_tokens + completion_tokens 生成，写入时不要显式赋值。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS message (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '消息ID',
     conversation_id BIGINT NOT NULL COMMENT '所属会话ID',
@@ -561,18 +455,6 @@ CREATE TABLE IF NOT EXISTS message (
     UNIQUE KEY uk_message_tool_call (conversation_id, message_type, tool_call_id),
     KEY idx_message_tool_id (tool_id),
     KEY idx_message_tool_call_id (tool_call_id),
-<<<<<<< HEAD
-    CONSTRAINT fk_message_conversation FOREIGN KEY (conversation_id) REFERENCES conversation (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_message_tool FOREIGN KEY (tool_id) REFERENCES tool (id) ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT chk_message_role CHECK (role IN ('system', 'user', 'assistant', 'tool')),
-    CONSTRAINT chk_message_type CHECK (message_type IN ('TEXT', 'TOOL_CALL', 'TOOL_RESULT')),
-    CONSTRAINT chk_message_tool_status CHECK (tool_status IS NULL OR tool_status IN (0, 1, 2)),
-    CONSTRAINT chk_message_token_non_negative CHECK (prompt_tokens >= 0 AND completion_tokens >= 0),
-    CONSTRAINT chk_message_feedback CHECK (feedback IS NULL OR feedback IN (1, -1))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对话消息及工具调用记录表';
-
--- 10. 标签表与通用标签关联表
-=======
     CONSTRAINT fk_message_conversation
         FOREIGN KEY (conversation_id) REFERENCES conversation (id)
         ON DELETE CASCADE ON UPDATE CASCADE,
@@ -600,21 +482,16 @@ CREATE TABLE IF NOT EXISTS message (
 -- Agent / MCP 服务 / Skill 共用一套标签，每项最多 5 个（业务层校验）。
 -- entity_type 区分实体类型，entity_id 为对应实体主键（无物理外键，删除实体时业务层清理）。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS tag (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '标签ID',
     name VARCHAR(50) NOT NULL COMMENT '标签名称',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_tag_name (name)
-<<<<<<< HEAD
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='标签表';
-=======
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
   COMMENT='标签表';
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 
 CREATE TABLE IF NOT EXISTS entity_tag (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联ID',
@@ -625,13 +502,6 @@ CREATE TABLE IF NOT EXISTS entity_tag (
     PRIMARY KEY (id),
     UNIQUE KEY uk_entity_tag (entity_type, entity_id, tag_id),
     KEY idx_entity_tag_tag_id (tag_id),
-<<<<<<< HEAD
-    CONSTRAINT fk_entity_tag_tag FOREIGN KEY (tag_id) REFERENCES tag (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT chk_entity_tag_type CHECK (entity_type IN ('AGENT', 'MCP_SERVER', 'SKILL'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='实体标签关联表';
-
--- 11. 用户最近使用 Agent 表
-=======
     CONSTRAINT fk_entity_tag_tag
         FOREIGN KEY (tag_id) REFERENCES tag (id)
         ON DELETE CASCADE ON UPDATE CASCADE,
@@ -647,7 +517,6 @@ CREATE TABLE IF NOT EXISTS entity_tag (
 -- 对话页「最近使用 / 置顶」：一行 = 某用户最近用过某 Agent。
 -- 归属校验：业务层写入前校验该 Agent 对当前用户可见。
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
 CREATE TABLE IF NOT EXISTS user_agent_recent (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '记录ID',
     user_id BIGINT NOT NULL COMMENT '用户ID',
@@ -657,23 +526,6 @@ CREATE TABLE IF NOT EXISTS user_agent_recent (
     PRIMARY KEY (id),
     UNIQUE KEY uk_user_agent_recent (user_id, agent_id),
     KEY idx_recent_user_pinned_used (user_id, pinned, last_used_at),
-<<<<<<< HEAD
-    CONSTRAINT fk_recent_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_recent_agent FOREIGN KEY (agent_id) REFERENCES agent (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT chk_recent_pinned CHECK (pinned IN (0, 1))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户最近使用Agent表';
-
--- 12. 教学骨架示例表（保留以兼容 UserController）
-CREATE TABLE IF NOT EXISTS user
-(
-    id     BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
-    name   VARCHAR(64) NOT NULL COMMENT '姓名',
-    age    INT         NULL COMMENT '年龄',
-    gender TINYINT     NULL COMMENT '性别：0-女 1-男',
-    PRIMARY KEY (id)
-) ENGINE = InnoDB
-  DEFAULT CHARSET = utf8mb4 COMMENT = '用户（示例表）';
-=======
     CONSTRAINT fk_recent_user
         FOREIGN KEY (user_id) REFERENCES sys_user (id)
         ON DELETE CASCADE ON UPDATE CASCADE,
@@ -687,6 +539,14 @@ CREATE TABLE IF NOT EXISTS user
   COMMENT='用户最近使用Agent表';
 
 -- =====================================================
+-- 默认登录账号：admin / 123456
+-- 密码为 SHA-256("123456") 十六进制，仅用于教学演示；生产环境请使用 BCrypt 等慢哈希
+-- =====================================================
+INSERT INTO sys_user (username, password, nickname, status)
+SELECT 'admin', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '管理员', 1
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'admin');
+
+-- =====================================================
 -- 初始化完成
 -- =====================================================
->>>>>>> 3d56b4aba485e2c4b5aee65a23b4a762eaa8c2d2
