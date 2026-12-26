@@ -1,4 +1,4 @@
-package com.unionbigdata.teaching.vo;
+package com.unionbigdata.teaching.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
@@ -24,7 +24,7 @@ import java.util.Map;
  */
 @Data
 @Schema(description = "MCP 服务保存入参")
-public class McpServerSaveVO {
+public class McpServerSaveRequest {
 
     @NotBlank(message = "服务名称不能为空")
     @Pattern(regexp = "^[A-Za-z0-9_]{1,15}$", message = "服务名称只能包含英文字母、数字、下划线，且不超过 15 个字符")

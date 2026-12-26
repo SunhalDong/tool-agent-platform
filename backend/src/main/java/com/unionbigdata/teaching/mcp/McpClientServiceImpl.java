@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
 import com.unionbigdata.teaching.common.Result;
 import com.unionbigdata.teaching.entity.McpServerEntity;
+import com.unionbigdata.teaching.enums.TransportType;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
@@ -38,11 +39,11 @@ import java.util.Map;
  */
 @Slf4j
 @Component
-public class McpClientService {
+public class McpClientServiceImpl implements IMcpClientService {
 
     private final ObjectMapper objectMapper;
 
-    public McpClientService(ObjectMapper objectMapper) {
+    public McpClientServiceImpl(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
@@ -53,6 +54,7 @@ public class McpClientService {
      * @return 工具描述列表
      * @throws BusinessException 配置不合法或连接/调用失败时抛出
      */
+    @Override
     public List<McpToolDescriptor> listTools(McpServerEntity server) {
         if (server == null) {
             throw new BusinessException(Result.NOT_FOUND_CODE, "MCP 服务不存在");
@@ -92,14 +94,14 @@ public class McpClientService {
         } catch (BusinessException e) {
             throw e;
         } catch (Throwable e) {
-            log.warn("连接 MCP 服务失败，serverId={} name={} : {}", server.getId(), server.getName(), e.toString());
+            log.warn("连接 MCP 服务失败，serverId={} name={}", server.getId(), server.getName(), e);
             throw new BusinessException(Result.MCP_CONNECT_FAIL_CODE, "连接 MCP 服务失败：" + describeError(e));
         } finally {
             if (client != null) {
                 try {
                     client.close();
                 } catch (Exception e) {
-                    log.debug("关闭 MCP 客户端失败: {}", e.getMessage());
+                    log.debug("关闭 MCP 客户端失败", e);
                 }
             }
         }
@@ -107,9 +109,12 @@ public class McpClientService {
 
     /** 按传输方式构建 MCP 客户端传输层。 */
     private McpClientTransport buildTransport(McpServerEntity server, int timeoutSeconds) {
-        String type = server.getTransportType() == null ? "" : server.getTransportType().trim().toUpperCase();
+        TransportType type = TransportType.fromCode(server.getTransportType());
+        if (type == null) {
+            throw new BusinessException(Result.PARAM_ERROR_CODE, "不支持的传输方式：" + server.getTransportType());
+        }
         switch (type) {
-            case "STDIO" -> {
+            case STDIO -> {
                 if (isBlank(server.getCommand())) {
                     throw new BusinessException(Result.PARAM_ERROR_CODE, "STDIO 传输方式需要填写启动命令 command");
                 }
@@ -126,21 +131,22 @@ public class McpClientService {
                 }
                 return new StdioClientTransport(parameters, McpJsonMapper.getDefault());
             }
-            case "SSE" -> {
+            case SSE -> {
                 URI uri = parseUrl(server.getUrl());
                 return HttpClientSseClientTransport.builder(baseUri(uri))
                         .sseEndpoint(pathOrDefault(uri, "/sse"))
                         .connectTimeout(Duration.ofSeconds(Math.min(timeoutSeconds, 15)))
                         .build();
             }
-            case "STREAMABLE_HTTP" -> {
+            case STREAMABLE_HTTP -> {
                 URI uri = parseUrl(server.getUrl());
                 return HttpClientStreamableHttpTransport.builder(baseUri(uri))
                         .endpoint(pathOrDefault(uri, "/mcp"))
                         .connectTimeout(Duration.ofSeconds(Math.min(timeoutSeconds, 15)))
                         .build();
             }
-            default -> throw new BusinessException(Result.PARAM_ERROR_CODE, "不支持的传输方式：" + server.getTransportType());
+            default -> throw new BusinessException(Result.PARAM_ERROR_CODE,
+                    "不支持的传输方式：" + server.getTransportType());
         }
     }
 

@@ -2,9 +2,9 @@ package com.unionbigdata.teaching.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.unionbigdata.teaching.common.Result;
+import com.unionbigdata.teaching.dto.McpServerSaveRequest;
 import com.unionbigdata.teaching.service.IMcpServerService;
 import com.unionbigdata.teaching.vo.McpServerOptionVO;
-import com.unionbigdata.teaching.vo.McpServerSaveVO;
 import com.unionbigdata.teaching.vo.McpServerVO;
 import com.unionbigdata.teaching.vo.McpTestResultVO;
 import com.unionbigdata.teaching.vo.TagVO;
@@ -68,7 +68,7 @@ public class McpServerController {
 
     @Operation(summary = "新建 MCP 服务", description = "content 为新记录 ID；名称必填（英文/数字/下划线 ≤15），简介必填（≤60），归属当前平台用户")
     @PostMapping
-    public Result<Long> create(@Valid @RequestBody McpServerSaveVO vo,
+    public Result<Long> create(@Valid @RequestBody McpServerSaveRequest vo,
                                @RequestHeader(value = "X-User-Id", required = false, defaultValue = "1") Long userId) {
         return Result.ok(mcpServerService.createMcpServer(vo, userId));
     }
@@ -76,7 +76,7 @@ public class McpServerController {
     @Operation(summary = "更新 MCP 服务基础信息、连接配置、标签与公开/私密")
     @PutMapping("/{id}")
     public Result<Void> update(@PathVariable Long id,
-                               @Valid @RequestBody McpServerSaveVO vo,
+                               @Valid @RequestBody McpServerSaveRequest vo,
                                @RequestHeader(value = "X-User-Id", required = false, defaultValue = "1") Long userId) {
         mcpServerService.updateMcpServer(id, vo, userId);
         return Result.ok();

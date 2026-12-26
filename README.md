@@ -68,7 +68,7 @@ agent/
 | --- | --- |
 | 后端接口 | `backend/src/main/java/com/unionbigdata/teaching/controller/McpServerController.java`（`/api/v4/mcp-server/**`） |
 | 后端业务 | `service/IMcpServerService.java`、`service/impl/McpServerServiceImpl.java` |
-| MCP 客户端 | `mcp/McpClientService.java`（基于 `spring-ai-mcp` / MCP Java SDK 0.17.0，支持 STDIO、STREAMABLE_HTTP、SSE、cwd） |
+| MCP 客户端 | `mcp/IMcpClientService.java` + `mcp/McpClientServiceImpl.java`（基于 `spring-ai-mcp` / MCP Java SDK 0.17.0，支持 STDIO、STREAMABLE_HTTP、SSE、cwd） |
 | 实体 / Mapper | `entity/McpServerEntity.java`、`ToolEntity.java`、`TagEntity.java`、`EntityTagEntity.java` 等 |
 | 前端页面 | `frontend/web-management-vue3/src/views/mcp/McpListView.vue`、`McpEditView.vue` |
 | 前端 API | `frontend/web-management-vue3/src/api/mcp.ts`、`http.ts` |
@@ -101,7 +101,7 @@ PRD V1.0 的 MCP 部分比 v3.1 多了三处要求，已做如下增补（**改�
 | PRD 要求 | 实现方式 |
 | --- | --- |
 | **公开 / 私密**（5.2.1 验收：公开私密切换生效） | `mcp_server` 新增 `is_public TINYINT NOT NULL DEFAULT 1`（0 私密 / 1 公开）；接口 `PUT /api/v4/mcp-server/{id}/public?isPublic=1`；列表卡片开关；`/option` 返回“公开的或自己的”服务 |
-| **安装方式 JSON 配置的 `cwd`** | `mcp_server` 新增 `cwd VARCHAR(512)`；`McpServerSaveVO/VO`、JSON 导入/编辑器支持；`McpClientService` 继承 `StdioClientTransport` 覆写 `getProcessBuilder()` 设置子进程工作目录（已用 `args:["server.js"] + cwd:.../mcp-demo` 实测通过） |
+| **安装方式 JSON 配置的 `cwd`** | `mcp_server` 新增 `cwd VARCHAR(512)`；`dto/McpServerSaveRequest`、`vo/McpServerVO`、JSON 导入/编辑器支持；`McpClientServiceImpl` 继承 `StdioClientTransport` 覆写 `getProcessBuilder()` 设置子进程工作目录（已用 `args:["server.js"] + cwd:.../mcp-demo` 实测通过） |
 | **只做一类用户**（PRD 4 用户角色） | 去掉之前的“管理员 vs 普通用户”双身份/权限隔离；所有 MCP 归属平台用户（`X-User-Id` 缺省 1）；可见范围用公开/私密表达，不再有“平台内置 / 我的 MCP”Tab 与演示身份切换 |
 | **名称/简介约束** | 名称：必填，`^[A-Za-z0-9_]{1,15}$`；简介：必填，≤60（后端 `@Pattern/@NotBlank/@Size` + 前端表单校验）；注意这与 PPT 示例里的中文名“会话查询服务”冲突，**按 PRD 执行**，演示数据名称改为 `session_query`、`knowledge_base`、`report_stats` |
 | **外部应用关联数 / 拥有者 / 更新时间** | `McpServerVO` 增加 `ownerName`（`sys_user.nickname/username`）、`agentCount`（`agent_mcp` 计数）；卡片展示 |
@@ -145,3 +145,21 @@ PRD V1.0 的 MCP 部分比 v3.1 多了三处要求，已做如下增补（**改�
 > - 数据库基于 **v3.1**（`agent_init_v3.1.sql` + 队友提交 3d56b4a 的全局错误码常量），并按 PRD 增补 `mcp_server.is_public` 与 `mcp_server.cwd`。
 > - 项目尚未接入登录模块：请求头 `X-User-Id` 缺省为 `1`（平台用户）；PRD 只有一类用户，不做管理员/普通用户角色隔离。
 > - 前端 `src/api/http.ts` 的 baseURL 为同源空串，`src/api/mcp.ts` 直接写规范路径 `/api/v4/mcp-server/**`；开发环境由 `vite.config.ts` 把 `/api` 原样代理到 `http://localhost:8080`。
+
+### 12/25 代码检查自查（MCP 模块）
+
+对照《12-25 代码检查》逐条自查并整改了 MCP 模块：
+
+| 检查项 | 自查结果与整改 |
+| --- | --- |
+| 状态值定义成枚举或常量 | 新增 `enums/`：`McpServerStatus`（0 禁用/1 启用/2 归档）、`EnableStatus`（工具启停）、`HealthStatus`（ok/fail）、`Visibility`（0 私密/1 公开）、`TransportType`（STDIO/STREAMABLE_HTTP/SSE）、`ToolType`、`EntityType`；Service 不再散落裸字符串/数字。前端新增 `src/utils/mcp.ts` 的 `VISIBILITY`、`SERVER_STATUS`、`ENABLE_STATUS`、`HEALTH`、`HEALTH_FILTER`、`TRANSPORT`、`CONFIG_TYPE` 常量 |
+| 查询条件统一用 LambdaQueryWrapper | 去掉标签筛选里的 `wrapper.apply("EXISTS ...")` 手写 SQL，改为 `tagMapper` + `entityTagMapper` 的 Lambda 查询后再 `in(ids)`；去掉 `.last("LIMIT 1")`；全部条件均走 LambdaQueryWrapper |
+| 别混用 MyBatis-Plus 和手写 JdbcTemplate | 移除 `McpServerServiceImpl` 里的 `JdbcTemplate`（用户存在性校验、拥有者名称查询）；新增 `SysUserEntity` / `SysUserMapper`，用 MyBatis-Plus Lambda 查询替代手写 SQL |
+| 重复代码抽公共方法 | 前端 `errMsg`、`formatTime`、`nowLocalString`、`transportLabel`、`healthMeta` 抽到 `src/utils/mcp.ts`，列表页/编辑页共用；后端 owner 展示名封装为 `SysUserEntity.displayName()` |
+| 公共路径前缀提到 Controller 类上 | `McpServerController` 已在类上声明 `@RequestMapping("/api/v4/mcp-server")`，方法只写相对路径（保持不变） |
+| 请求对象和返回对象分开放 | 入参从 `vo/McpServerSaveVO` 移到 `dto/McpServerSaveRequest`；`vo/` 只保留返回对象（`McpServerVO`、`ToolVO`、`TagVO` 等） |
+| 服务之间别直接依赖实现类 | 新增 `mcp/IMcpClientService` 接口，`McpClientServiceImpl` 实现；`McpServerServiceImpl` 依赖接口 `IMcpClientService`（Controller 依赖 `IMcpServerService` 不变） |
+| 日志别只打异常类名 | 连接/测试/同步失败日志改为把异常对象作为最后一个参数传入（`log.warn("...", id, e)`），保留完整堆栈；不再用 `e.getMessage()` 或 `e.toString()` 代替 |
+| 提交信息写清楚 | 后续提交统一用 `type[模块] 描述` 格式，如 `refactor[MCP服务管理] ...`；之前本地未推送的提交消息保留原样（含 `feat(mcp): ...`，内容已写清楚） |
+
+> 说明：`HealthController` 的 `JdbcTemplate` 仅用于 `/health` 的 `select 1` 连通性探测，属于项目初始骨架、不在 MCP 模块内，未改动。

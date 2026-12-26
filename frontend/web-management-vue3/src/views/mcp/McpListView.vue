@@ -15,8 +15,22 @@ import {
   type McpServer,
   type TagItem,
   type ToolItem,
-  type TransportType,
 } from '@/api/mcp'
+import {
+  CONFIG_TYPE,
+  ENABLE_STATUS,
+  HEALTH,
+  HEALTH_FILTER,
+  SERVER_STATUS,
+  TRANSPORT,
+  VISIBILITY,
+  errMsg,
+  formatTime,
+  healthMeta,
+  nowLocalString,
+  transportLabel,
+  type HealthFilter,
+} from '@/utils/mcp'
 
 const router = useRouter()
 
@@ -30,7 +44,7 @@ const query = reactive<{
   size: number
   keyword: string
   tag: string
-  health: '' | 'ok' | 'fail' | 'none'
+  health: HealthFilter
 }>({
   page: 1,
   size: 9,
@@ -60,47 +74,24 @@ const usageConfigText = computed(() => {
   const row = usageServer.value
   if (!row) return ''
   const entry: Record<string, unknown> = {}
-  if (row.transportType === 'STDIO') {
+  if (row.transportType === TRANSPORT.STDIO) {
     entry.command = row.command || ''
     if (row.args?.length) entry.args = row.args
     if (row.cwd) entry.cwd = row.cwd
     if (row.env && Object.keys(row.env).length) entry.env = row.env
   } else {
     entry.url = row.url || ''
-    entry.type = row.transportType === 'SSE' ? 'sse' : 'streamableHttp'
+    entry.type = row.transportType === TRANSPORT.SSE ? CONFIG_TYPE.SSE : CONFIG_TYPE.STREAMABLE_HTTP
   }
   return JSON.stringify({ mcpServers: { [row.name]: entry } }, null, 2)
 })
-
-function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
-}
-
-function formatTime(value: string | null | undefined): string {
-  if (!value) return '—'
-  return value.replace('T', ' ').slice(0, 19)
-}
-
-function nowLocalString(): string {
-  const d = new Date()
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
-function transportLabel(type: TransportType): string {
-  if (type === 'STREAMABLE_HTTP') return 'Streamable HTTP'
-  if (type === 'SSE') return 'SSE'
-  return 'STDIO'
-}
 
 /** PRD 状态：处理中 / 可用 / 异常（未测试显示待检测） */
 function statusMeta(row: McpServer): { label: string; type: 'success' | 'danger' | 'warning' | 'info' } {
   if (testingId.value === row.id || syncingId.value === row.id) {
     return { label: '处理中', type: 'warning' }
   }
-  if (row.healthStatus === 'ok') return { label: '可用', type: 'success' }
-  if (row.healthStatus === 'fail') return { label: '异常', type: 'danger' }
-  return { label: '待检测', type: 'info' }
+  return healthMeta(row.healthStatus)
 }
 
 async function loadList() {
@@ -163,12 +154,12 @@ function goEdit(row: McpServer) {
 }
 
 async function onToggleStatus(row: McpServer) {
-  const next = row.status === 1 ? 0 : 1
+  const next = row.status === SERVER_STATUS.ENABLED ? SERVER_STATUS.DISABLED : SERVER_STATUS.ENABLED
   togglingId.value = row.id
   try {
     await updateMcpServerStatus(row.id, next)
     row.status = next
-    ElMessage.success(next === 1 ? `已启用「${row.name}」` : `已禁用「${row.name}」`)
+    ElMessage.success(next === SERVER_STATUS.ENABLED ? `已启用「${row.name}」` : `已禁用「${row.name}」`)
   } catch (e) {
     ElMessage.error(errMsg(e))
   } finally {
@@ -177,12 +168,12 @@ async function onToggleStatus(row: McpServer) {
 }
 
 async function onTogglePublic(row: McpServer) {
-  const next = row.isPublic === 1 ? 0 : 1
+  const next = row.isPublic === VISIBILITY.PUBLIC ? VISIBILITY.PRIVATE : VISIBILITY.PUBLIC
   publicChangingId.value = row.id
   try {
     await updateMcpServerPublic(row.id, next)
     row.isPublic = next
-    ElMessage.success(next === 1 ? `「${row.name}」已设为公开` : `「${row.name}」已设为私密`)
+    ElMessage.success(next === VISIBILITY.PUBLIC ? `「${row.name}」已设为公开` : `「${row.name}」已设为私密`)
   } catch (e) {
     ElMessage.error(errMsg(e))
   } finally {
@@ -194,7 +185,7 @@ async function onTest(row: McpServer) {
   testingId.value = row.id
   try {
     const result = await testMcpConnection(row.id)
-    row.healthStatus = 'ok'
+    row.healthStatus = HEALTH.OK
     row.lastCheckedAt = result.checkedAt
     ElNotification({
       type: 'success',
@@ -203,7 +194,7 @@ async function onTest(row: McpServer) {
     })
   } catch (e) {
     // 规范：连接失败返回业务码 1006，request 会抛出带 msg 的 Error
-    row.healthStatus = 'fail'
+    row.healthStatus = HEALTH.FAIL
     row.lastCheckedAt = nowLocalString()
     ElNotification({
       type: 'error',
@@ -221,13 +212,13 @@ async function onSync(row: McpServer) {
   try {
     const tools = await syncMcpTools(row.id)
     row.toolCount = tools.length
-    row.healthStatus = 'ok'
+    row.healthStatus = HEALTH.OK
     ElMessage.success(`「${row.name}」获取工具成功，共 ${tools.length} 个工具`)
     drawerServer.value = row
     currentTools.value = tools
     drawerVisible.value = true
   } catch (e) {
-    row.healthStatus = 'fail'
+    row.healthStatus = HEALTH.FAIL
     ElMessage.error(errMsg(e))
   } finally {
     syncingId.value = null
@@ -256,10 +247,10 @@ async function onDrawerSync() {
     const tools = await syncMcpTools(server.id)
     currentTools.value = tools
     server.toolCount = tools.length
-    server.healthStatus = 'ok'
+    server.healthStatus = HEALTH.OK
     ElMessage.success(`获取工具成功，共 ${tools.length} 个工具`)
   } catch (e) {
-    server.healthStatus = 'fail'
+    server.healthStatus = HEALTH.FAIL
     ElMessage.error(errMsg(e))
   } finally {
     drawerSyncing.value = false
@@ -366,9 +357,9 @@ onMounted(() => {
       </el-select>
       <el-select v-model="query.health" placeholder="全部状态" style="width: 140px" @change="onSearch">
         <el-option label="全部状态" value="" />
-        <el-option label="可用" value="ok" />
-        <el-option label="异常" value="fail" />
-        <el-option label="待检测" value="none" />
+        <el-option label="可用" :value="HEALTH.OK" />
+        <el-option label="异常" :value="HEALTH.FAIL" />
+        <el-option label="待检测" :value="HEALTH_FILTER.NONE" />
       </el-select>
       <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
       <el-button :icon="Refresh" @click="onReset">重置</el-button>
@@ -434,11 +425,11 @@ onMounted(() => {
         <div class="card-bottom">
           <div
             class="public-switch"
-            :title="row.isPublic === 1 ? '公开：所有用户可见、可被 Agent 挂载' : '私密：仅自己可见'"
+            :title="row.isPublic === VISIBILITY.PUBLIC ? '公开：所有用户可见、可被 Agent 挂载' : '私密：仅自己可见'"
           >
-            <span class="public-label">{{ row.isPublic === 1 ? '公开' : '私密' }}</span>
+            <span class="public-label">{{ row.isPublic === VISIBILITY.PUBLIC ? '公开' : '私密' }}</span>
             <el-switch
-              :model-value="row.isPublic === 1"
+              :model-value="row.isPublic === VISIBILITY.PUBLIC"
               :loading="publicChangingId === row.id"
               @change="onTogglePublic(row)"
             />
@@ -456,7 +447,7 @@ onMounted(() => {
                   <el-dropdown-item command="sync" :disabled="syncingId === row.id">获取工具列表</el-dropdown-item>
                   <el-dropdown-item command="tools">查看工具清单</el-dropdown-item>
                   <el-dropdown-item command="toggle" :disabled="togglingId === row.id">
-                    {{ row.status === 1 ? '禁用服务' : '启用服务' }}
+                    {{ row.status === SERVER_STATUS.ENABLED ? '禁用服务' : '启用服务' }}
                   </el-dropdown-item>
                   <el-dropdown-item command="delete" divided>删除（归档）</el-dropdown-item>
                 </el-dropdown-menu>
@@ -500,7 +491,7 @@ onMounted(() => {
               {{ transportLabel(drawerServer.transportType) }}
             </el-tag>
             <span class="mono drawer-conn-text">
-              {{ drawerServer.transportType === 'STDIO' ? drawerServer.command : drawerServer.url }}
+              {{ drawerServer.transportType === TRANSPORT.STDIO ? drawerServer.command : drawerServer.url }}
             </span>
           </div>
           <el-button type="primary" :icon="Refresh" :loading="drawerSyncing" @click="onDrawerSync">
@@ -521,8 +512,8 @@ onMounted(() => {
             <div class="tool-head">
               <div class="tool-title">
                 <span class="tool-name mono">{{ tool.name }}</span>
-                <el-tag size="small" disable-transitions :type="tool.status === 1 ? 'success' : 'info'" effect="plain">
-                  {{ tool.status === 1 ? '启用' : '禁用' }}
+                <el-tag size="small" disable-transitions :type="tool.status === ENABLE_STATUS.ENABLED ? 'success' : 'info'" effect="plain">
+                  {{ tool.status === ENABLE_STATUS.ENABLED ? '启用' : '禁用' }}
                 </el-tag>
               </div>
               <div class="tool-code mono">{{ tool.toolCode }}</div>

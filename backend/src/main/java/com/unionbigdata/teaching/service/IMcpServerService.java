@@ -1,8 +1,8 @@
 package com.unionbigdata.teaching.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.unionbigdata.teaching.dto.McpServerSaveRequest;
 import com.unionbigdata.teaching.vo.McpServerOptionVO;
-import com.unionbigdata.teaching.vo.McpServerSaveVO;
 import com.unionbigdata.teaching.vo.McpServerVO;
 import com.unionbigdata.teaching.vo.McpTestResultVO;
 import com.unionbigdata.teaching.vo.TagVO;
@@ -34,10 +34,10 @@ public interface IMcpServerService {
     McpServerVO getMcpServer(Long id);
 
     /** 新建 MCP 服务（归属当前平台用户），返回新记录 ID。 */
-    Long createMcpServer(McpServerSaveVO vo, Long userId);
+    Long createMcpServer(McpServerSaveRequest vo, Long userId);
 
     /** 更新 MCP 服务基础信息、连接配置、标签与公开/私密。 */
-    void updateMcpServer(Long id, McpServerSaveVO vo, Long userId);
+    void updateMcpServer(Long id, McpServerSaveRequest vo, Long userId);
 
     /**
      * 删除 MCP 服务。按 v3.1 数据库约定走「归档」：不物理删除服务行，

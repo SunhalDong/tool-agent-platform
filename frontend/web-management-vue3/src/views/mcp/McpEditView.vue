@@ -18,6 +18,16 @@ import {
   type ToolItem,
   type TransportType,
 } from '@/api/mcp'
+import {
+  CONFIG_TYPE,
+  ENABLE_STATUS,
+  HEALTH,
+  TRANSPORT,
+  VISIBILITY,
+  errMsg,
+  formatTime,
+  healthMeta,
+} from '@/utils/mcp'
 
 const route = useRoute()
 const router = useRouter()
@@ -57,7 +67,7 @@ const form = reactive<{
   name: '',
   description: '',
   tags: [],
-  isPublic: 1,
+  isPublic: VISIBILITY.PUBLIC,
 })
 
 // 安装方式 = JSON 配置：STDIO 用 command/args/cwd/env，HTTP/SSE 用 url/type；可选 timeoutSeconds
@@ -100,27 +110,6 @@ interface ParsedConfig {
   timeoutSeconds: number
 }
 
-function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
-}
-
-function formatTime(value: string | null | undefined): string {
-  if (!value) return '—'
-  return value.replace('T', ' ').slice(0, 19)
-}
-
-function healthLabel(health: string | null): string {
-  if (health === 'ok') return '可用'
-  if (health === 'fail') return '异常'
-  return '待检测'
-}
-
-function healthType(health: string | null): 'success' | 'danger' | 'info' {
-  if (health === 'ok') return 'success'
-  if (health === 'fail') return 'danger'
-  return 'info'
-}
-
 /** 解析「安装方式 = JSON 配置」文本；支持 STDIO（command/args/cwd/env）与 HTTP/SSE（url/type） */
 function parseConfigText(text: string): ParsedConfig {
   const raw: unknown = JSON.parse(text)
@@ -137,7 +126,9 @@ function parseConfigText(text: string): ParsedConfig {
     throw new Error('url 需以 http:// 或 https:// 开头')
   }
   const typeRaw = String(obj.type ?? obj.transportType ?? '').toLowerCase()
-  const transportType: TransportType = url ? (typeRaw.includes('sse') ? 'SSE' : 'STREAMABLE_HTTP') : 'STDIO'
+  const transportType: TransportType = url
+    ? (typeRaw.includes('sse') ? TRANSPORT.SSE : TRANSPORT.STREAMABLE_HTTP)
+    : TRANSPORT.STDIO
 
   const args = Array.isArray(obj.args) ? obj.args.map((a) => String(a)).filter((a) => a.trim() !== '') : []
   const cwd = typeof obj.cwd === 'string' && obj.cwd.trim() ? obj.cwd.trim() : null
@@ -161,14 +152,14 @@ function parseConfigText(text: string): ParsedConfig {
 /** 把服务当前配置转成 JSON 文本放回编辑器 */
 function configFromServer(server: McpServer): string {
   const obj: Record<string, unknown> = {}
-  if (server.transportType === 'STDIO') {
+  if (server.transportType === TRANSPORT.STDIO) {
     obj.command = server.command ?? ''
     if (server.args?.length) obj.args = server.args
     if (server.cwd) obj.cwd = server.cwd
     if (server.env && Object.keys(server.env).length > 0) obj.env = server.env
   } else {
     obj.url = server.url ?? ''
-    obj.type = server.transportType === 'SSE' ? 'sse' : 'streamableHttp'
+    obj.type = server.transportType === TRANSPORT.SSE ? CONFIG_TYPE.SSE : CONFIG_TYPE.STREAMABLE_HTTP
   }
   if (server.timeoutSeconds && server.timeoutSeconds !== 30) obj.timeoutSeconds = server.timeoutSeconds
   return JSON.stringify(obj, null, 2)
@@ -178,7 +169,7 @@ function resetForm() {
   form.name = ''
   form.description = ''
   form.tags = []
-  form.isPublic = 1
+  form.isPublic = VISIBILITY.PUBLIC
   configText.value = ''
   configError.value = ''
   tools.value = []
@@ -190,7 +181,7 @@ function fillForm(server: McpServer) {
   form.name = server.name
   form.description = server.description ?? ''
   form.tags = [...(server.tags ?? [])]
-  form.isPublic = server.isPublic ?? 1
+  form.isPublic = server.isPublic ?? VISIBILITY.PUBLIC
   configText.value = configFromServer(server)
   configError.value = ''
 }
@@ -339,7 +330,9 @@ function parseMcpConfig(text: string): McpServerSave[] {
     if (!url && !command) throw new Error(`服务「${name}」缺少 command 或 url`)
     if (url && !/^https?:\/\//i.test(url)) throw new Error(`服务「${name}」的 url 需以 http:// 或 https:// 开头`)
 
-    const transportType: TransportType = url ? (typeRaw.includes('sse') ? 'SSE' : 'STREAMABLE_HTTP') : 'STDIO'
+    const transportType: TransportType = url
+      ? (typeRaw.includes('sse') ? TRANSPORT.SSE : TRANSPORT.STREAMABLE_HTTP)
+      : TRANSPORT.STDIO
     const args = Array.isArray(value.args) ? value.args.map((a) => String(a)) : []
     const cwd = typeof value.cwd === 'string' && value.cwd.trim() ? value.cwd.trim() : null
     const env: Record<string, string> = {}
@@ -365,7 +358,7 @@ function parseMcpConfig(text: string): McpServerSave[] {
       env: url ? null : Object.keys(env).length > 0 ? env : null,
       timeoutSeconds: 30,
       status: 1,
-      isPublic: value.isPublic === 0 ? 0 : 1,
+      isPublic: value.isPublic === VISIBILITY.PRIVATE ? VISIBILITY.PRIVATE : VISIBILITY.PUBLIC,
       tags,
     } satisfies McpServerSave
   })
@@ -472,7 +465,7 @@ async function onTest() {
   try {
     const result = await testMcpConnection(id.value)
     if (detail.value) {
-      detail.value.healthStatus = 'ok'
+      detail.value.healthStatus = HEALTH.OK
       detail.value.lastCheckedAt = result.checkedAt
     }
     ElNotification({
@@ -482,7 +475,7 @@ async function onTest() {
     })
   } catch (e) {
     if (detail.value) {
-      detail.value.healthStatus = 'fail'
+      detail.value.healthStatus = HEALTH.FAIL
       detail.value.lastCheckedAt = new Date().toISOString().slice(0, 19)
     }
     ElNotification({
@@ -538,8 +531,8 @@ onMounted(() => {
           PRD：基础信息（名称 / 简介 / 标签）+ 安装方式 JSON 配置；保存后点击「测试连接」「获取 MCP 工具列表」，核对后发布版本。
         </p>
         <div v-if="isEdit && detail" class="meta-strip">
-          <el-tag size="small" :type="healthType(detail.healthStatus)" effect="light" round disable-transitions>
-            状态：{{ healthLabel(detail.healthStatus) }}
+          <el-tag size="small" :type="healthMeta(detail.healthStatus).type" effect="light" round disable-transitions>
+            状态：{{ healthMeta(detail.healthStatus).label }}
           </el-tag>
           <span class="meta-item">最近检查：{{ formatTime(detail.lastCheckedAt) }}</span>
           <span class="meta-item">已入库工具：{{ detail.toolCount }} 个</span>
@@ -616,9 +609,13 @@ onMounted(() => {
         </el-form-item>
 
         <el-form-item label="公开 / 私密">
-          <el-switch v-model="form.isPublic" :active-value="1" :inactive-value="0" />
+          <el-switch
+            v-model="form.isPublic"
+            :active-value="VISIBILITY.PUBLIC"
+            :inactive-value="VISIBILITY.PRIVATE"
+          />
           <span class="inline-hint">
-            {{ form.isPublic === 1 ? '公开：所有用户可见、可被 Agent 挂载' : '私密：仅自己可见' }}
+            {{ form.isPublic === VISIBILITY.PUBLIC ? '公开：所有用户可见、可被 Agent 挂载' : '私密：仅自己可见' }}
           </span>
         </el-form-item>
       </div>
@@ -696,10 +693,10 @@ onMounted(() => {
               <el-tag
                 size="small"
                 disable-transitions
-                :type="tool.status === 1 ? 'success' : 'info'"
+                :type="tool.status === ENABLE_STATUS.ENABLED ? 'success' : 'info'"
                 effect="plain"
               >
-                {{ tool.status === 1 ? '启用' : '禁用' }}
+                {{ tool.status === ENABLE_STATUS.ENABLED ? '启用' : '禁用' }}
               </el-tag>
               <span class="edit-tool-desc">{{ tool.description || '暂无工具描述' }}</span>
             </div>
