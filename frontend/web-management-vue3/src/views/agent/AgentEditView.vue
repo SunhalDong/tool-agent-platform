@@ -459,7 +459,7 @@ async function handleEnterChat() {
       ElMessage.warning('请先点击“发布版本”，发布后再进入对话')
       return
     }
-    await router.push({ path: '/chat', query: { agentId: id } })
+    await router.push({ path: '/conversation', query: { agentId: id } })
   } catch {
     // http 拦截器已经给出错误提示
   } finally {

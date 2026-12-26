@@ -8,7 +8,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
-import com.unionbigdata.teaching.common.ErrorCodes;
+import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.common.AgentConstants.AgentStatus;
 import com.unionbigdata.teaching.common.AgentConstants.EditMode;
 import com.unionbigdata.teaching.common.AgentConstants.EntityType;
@@ -343,7 +343,7 @@ public class AgentServiceImpl implements IAgentService {
         for (Long serverId : newIds) {
             McpServerEntity server = mcpServerMapper.selectById(serverId);
             if (server == null) {
-                throw new BusinessException(ErrorCodes.NOT_FOUND, "MCP 服务不存在：" + serverId);
+                throw new BusinessException(ErrorCode.NOT_FOUND, "MCP 服务不存在：" + serverId);
             }
             if (!Objects.equals(server.getUserId(), currentUserId)) {
                 throw forbidden("无权挂载该 MCP 服务：" + serverId);
@@ -392,7 +392,7 @@ public class AgentServiceImpl implements IAgentService {
         for (Long toolId : newToolIds) {
             ToolEntity tool = toolMapper.selectById(toolId);
             if (tool == null) {
-                throw new BusinessException(ErrorCodes.TOOL_NOT_FOUND, "Tool 不存在：" + toolId);
+                throw new BusinessException(ErrorCode.TOOL_NOT_FOUND, "Tool 不存在：" + toolId);
             }
             if (tool.getStatus() == null || tool.getStatus() != Flag.ON) {
                 throw badRequest("工具已禁用：" + tool.getName());
@@ -400,12 +400,12 @@ public class AgentServiceImpl implements IAgentService {
             String type = tool.getToolType();
             if (ToolType.MCP.equals(type)) {
                 if (tool.getMcpServerId() == null || !mountedMcpIds.contains(tool.getMcpServerId())) {
-                    throw new BusinessException(ErrorCodes.TOOL_NOT_BOUND,
+                    throw new BusinessException(ErrorCode.TOOL_NOT_BOUND,
                             "Tool 未绑定到当前 Agent（所属 MCP 服务未挂载）：" + tool.getName());
                 }
                 McpServerEntity server = mcpServerMapper.selectById(tool.getMcpServerId());
                 if (server == null || server.getStatus() == null || server.getStatus() != Flag.ON) {
-                    throw new BusinessException(ErrorCodes.TOOL_NOT_BOUND,
+                    throw new BusinessException(ErrorCode.TOOL_NOT_BOUND,
                             "Tool 所属 MCP 服务不可用：" + tool.getName());
                 }
             } else if (ToolType.CUSTOM.equals(type)) {
@@ -447,7 +447,7 @@ public class AgentServiceImpl implements IAgentService {
             }
             SkillEntity skill = skillMapper.selectById(item.getSkillId());
             if (skill == null) {
-                throw new BusinessException(ErrorCodes.SKILL_NOT_FOUND, "Skill 不存在：" + item.getSkillId());
+                throw new BusinessException(ErrorCode.SKILL_NOT_FOUND, "Skill 不存在：" + item.getSkillId());
             }
             if (!Objects.equals(skill.getUserId(), currentUserId)) {
                 throw forbidden("无权挂载该 Skill：" + item.getSkillId());
@@ -534,7 +534,7 @@ public class AgentServiceImpl implements IAgentService {
         }
         AgentEntity agent = agentMapper.selectById(request.getAgentId());
         if (agent == null || agent.getStatus() == null || agent.getStatus() == AgentStatus.OFFLINE) {
-            throw new BusinessException(ErrorCodes.AGENT_NOT_FOUND, "Agent 不存在：" + request.getAgentId());
+            throw new BusinessException(ErrorCode.AGENT_NOT_FOUND, "Agent 不存在：" + request.getAgentId());
         }
         if (!Objects.equals(agent.getUserId(), currentUserId)
                 && (agent.getStatus() != AgentStatus.PUBLISHED || !Objects.equals(agent.getIsPublic(), Flag.ON))) {
@@ -568,7 +568,7 @@ public class AgentServiceImpl implements IAgentService {
         requireUser(currentUserId);
         UserAgentRecentEntity recent = recentMapper.selectById(recentId);
         if (recent == null) {
-            throw new BusinessException(ErrorCodes.NOT_FOUND, "最近使用记录不存在：" + recentId);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "最近使用记录不存在：" + recentId);
         }
         if (!Objects.equals(recent.getUserId(), currentUserId)) {
             throw forbidden("无权删除该最近使用记录");
@@ -717,7 +717,7 @@ public class AgentServiceImpl implements IAgentService {
             return "/api/v5/agent/avatar/" + filename;
         } catch (IOException e) {
             log.error("头像保存失败，userId={}", currentUserId, e);
-            throw new BusinessException(ErrorCodes.INTERNAL_ERROR, "头像保存失败");
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "头像保存失败");
         }
     }
 
@@ -728,7 +728,7 @@ public class AgentServiceImpl implements IAgentService {
         }
         Path file = AVATAR_DIR.resolve(filename).normalize();
         if (!file.startsWith(AVATAR_DIR) || !Files.isRegularFile(file)) {
-            throw new BusinessException(ErrorCodes.NOT_FOUND, "头像不存在");
+            throw new BusinessException(ErrorCode.NOT_FOUND, "头像不存在");
         }
         return new FileSystemResource(file);
     }
@@ -818,18 +818,18 @@ public class AgentServiceImpl implements IAgentService {
 
     private AgentEntity requireAgent(Long id) {
         if (id == null) {
-            throw new BusinessException(ErrorCodes.AGENT_NOT_FOUND, "Agent 不存在");
+            throw new BusinessException(ErrorCode.AGENT_NOT_FOUND, "Agent 不存在");
         }
         AgentEntity agent = agentMapper.selectById(id);
         if (agent == null) {
-            throw new BusinessException(ErrorCodes.AGENT_NOT_FOUND, "Agent 不存在：" + id);
+            throw new BusinessException(ErrorCode.AGENT_NOT_FOUND, "Agent 不存在：" + id);
         }
         return agent;
     }
 
     private void requireUser(Long userId) {
         if (userId == null || sysUserMapper.selectById(userId) == null) {
-            throw new BusinessException(ErrorCodes.UNAUTHORIZED, "未登录或身份认证失败");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "未登录或身份认证失败");
         }
     }
 
@@ -968,7 +968,7 @@ public class AgentServiceImpl implements IAgentService {
         try {
             return objectMapper.writeValueAsString(list);
         } catch (JsonProcessingException e) {
-            throw new BusinessException(ErrorCodes.INTERNAL_ERROR, "引导问题序列化失败");
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "引导问题序列化失败");
         }
     }
 
@@ -999,14 +999,14 @@ public class AgentServiceImpl implements IAgentService {
     }
 
     private static BusinessException badRequest(String msg) {
-        return new BusinessException(ErrorCodes.BAD_REQUEST, msg);
+        return new BusinessException(ErrorCode.BAD_REQUEST, msg);
     }
 
     private static BusinessException forbidden(String msg) {
-        return new BusinessException(ErrorCodes.FORBIDDEN, msg);
+        return new BusinessException(ErrorCode.FORBIDDEN, msg);
     }
 
     private static BusinessException conflict(String msg) {
-        return new BusinessException(ErrorCodes.CONFLICT, msg);
+        return new BusinessException(ErrorCode.CONFLICT, msg);
     }
 }

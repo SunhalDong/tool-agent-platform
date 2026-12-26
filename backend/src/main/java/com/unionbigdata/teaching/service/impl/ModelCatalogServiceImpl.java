@@ -1,7 +1,7 @@
 package com.unionbigdata.teaching.service.impl;
 
 import com.unionbigdata.teaching.common.BusinessException;
-import com.unionbigdata.teaching.common.ErrorCodes;
+import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.model.ResolvedModelConfig;
 import com.unionbigdata.teaching.service.IModelCatalogService;
 import com.unionbigdata.teaching.vo.ModelOptionVO;
@@ -59,7 +59,7 @@ public class ModelCatalogServiceImpl implements IModelCatalogService {
     @Override
     public String defaultModelId(String providerCode) {
         if (!DEEPSEEK_CODE.equals(providerCode)) {
-            throw new BusinessException(ErrorCodes.BAD_REQUEST, "不支持的模型厂商：" + providerCode);
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的模型厂商：" + providerCode);
         }
         return DEEPSEEK_MODEL_ID;
     }
@@ -67,10 +67,10 @@ public class ModelCatalogServiceImpl implements IModelCatalogService {
     @Override
     public void validateSelection(String providerCode, String modelId) {
         if (!DEEPSEEK_CODE.equals(providerCode)) {
-            throw new BusinessException(ErrorCodes.BAD_REQUEST, "不支持的模型厂商：" + providerCode);
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的模型厂商：" + providerCode);
         }
         if (!DEEPSEEK_MODEL_ID.equals(modelId)) {
-            throw new BusinessException(ErrorCodes.BAD_REQUEST,
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
                     "DeepSeek 当前仅支持模型：" + DEEPSEEK_MODEL_NAME);
         }
     }
@@ -80,7 +80,7 @@ public class ModelCatalogServiceImpl implements IModelCatalogService {
         validateSelection(providerCode, modelId);
         String key = apiKey();
         if (!StringUtils.hasText(key)) {
-            throw new BusinessException(ErrorCodes.MODEL_NOT_CONFIGURED,
+            throw new BusinessException(ErrorCode.MODEL_NOT_CONFIGURED,
                     "未配置 DeepSeek API Key，请设置环境变量 DEEPSEEK_API_KEY 后重启后端");
         }
         String base = baseUrl();

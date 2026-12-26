@@ -26,11 +26,11 @@ public class CurrentUserSupport {
         try {
             long id = Long.parseLong(raw.trim());
             if (id <= 0) {
-                throw new BusinessException(ErrorCodes.BAD_REQUEST, "X-User-Id 必须是正整数");
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "X-User-Id 必须是正整数");
             }
             return id;
         } catch (NumberFormatException e) {
-            throw new BusinessException(ErrorCodes.BAD_REQUEST, "X-User-Id 格式不正确");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "X-User-Id 格式不正确");
         }
     }
 }
