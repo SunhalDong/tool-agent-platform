@@ -1,9 +1,15 @@
 package com.unionbigdata.teaching.common;
 
 import lombok.extern.slf4j.Slf4j;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -31,7 +37,43 @@ public class GlobalExceptionHandler {
         String msg = e.getBindingResult().getFieldErrors().stream()
                 .map(error -> error.getField() + " " + error.getDefaultMessage())
                 .collect(Collectors.joining("; "));
-        return Result.error(Result.FAIL_CODE, msg);
+        return Result.error(ErrorCodes.BAD_REQUEST, msg);
+    }
+
+    /** 请求参数、JSON 请求体、路径/查询参数类型错误统一返回 400 */
+    @ExceptionHandler({
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class,
+            HttpMessageNotReadableException.class,
+            ConstraintViolationException.class
+    })
+    public Result<Void> badRequest(Exception e) {
+        log.warn("参数错误：{}", e.getMessage());
+        String msg;
+        if (e instanceof MissingServletRequestParameterException missing) {
+            msg = "缺少参数：" + missing.getParameterName();
+        } else if (e instanceof MethodArgumentTypeMismatchException mismatch) {
+            msg = "参数格式错误：" + mismatch.getName();
+        } else if (e instanceof HttpMessageNotReadableException) {
+            msg = "请求体缺失或 JSON 格式错误";
+        } else {
+            msg = "参数校验失败";
+        }
+        return Result.error(ErrorCodes.BAD_REQUEST, msg);
+    }
+
+    /** 唯一键冲突 */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public Result<Void> duplicateKey(DuplicateKeyException e) {
+        log.warn("数据重复：{}", e.getMessage());
+        return Result.error(ErrorCodes.CONFLICT, "数据已存在或与现有记录冲突");
+    }
+
+    /** 外键、CHECK 等数据完整性冲突 */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public Result<Void> dataIntegrity(DataIntegrityViolationException e) {
+        log.warn("数据完整性约束失败：{}", e.getMessage());
+        return Result.error(ErrorCodes.CONFLICT, "数据不符合约束或与现有记录冲突");
     }
 
     /** 接口不存在：URL 写错时抛出，明确告诉前端请求的路径不对，而不是笼统的"服务器内部错误" */

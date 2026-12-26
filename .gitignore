@@ -1,5 +1,6 @@
 # 忽略构建产物
 backend/target/
+backend/uploads/
 **/node_modules/
 **/dist/
 **/build/
