@@ -1,8 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { title: '登录', public: true },
+    },
     {
       path: '/',
       redirect: '/conversation',
@@ -43,6 +50,23 @@ const router = createRouter({
       redirect: '/agents',
     },
   ],
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (to.meta.public) {
+    if (to.path === '/login' && auth.isLoggedIn) {
+      return { path: '/conversation' }
+    }
+    return true
+  }
+  if (!auth.isLoggedIn) {
+    return {
+      path: '/login',
+      query: to.fullPath && to.fullPath !== '/' ? { redirect: to.fullPath } : undefined,
+    }
+  }
+  return true
 })
 
 export default router

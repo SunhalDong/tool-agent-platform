@@ -1,6 +1,7 @@
 import axios from 'axios'
 import type { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+import { clearAuthSession, getStoredUser, getToken, redirectToLoginIfNeeded } from '@/utils/auth'
 
 interface ResultBody<T = unknown> {
   code: string
@@ -14,9 +15,13 @@ const http = axios.create({
 })
 
 http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  // 开发期尚未接入登录模块，后端 CurrentUserSupport 统一读取 X-User-Id；后续可在此替换 token。
-  const devUserId = window.localStorage.getItem('devUserId') || '1'
-  config.headers.set('X-User-Id', devUserId)
+  const token = getToken()
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`)
+  }
+  // 兼容尚未改造的 X-User-Id 接口：优先取登录后的用户 ID
+  const fallbackUserId = window.localStorage.getItem('devUserId') || '1'
+  config.headers.set('X-User-Id', String(getStoredUser()?.id ?? fallbackUserId))
   return config
 })
 
@@ -27,6 +32,10 @@ http.interceptors.response.use(
       if (String(body.code) === '200') {
         return body.content as never
       }
+      if (String(body.code) === '401') {
+        clearAuthSession()
+        redirectToLoginIfNeeded()
+      }
       const message = body.msg || '操作失败'
       ElMessage.error(message)
       return Promise.reject(new Error(message))
@@ -34,6 +43,10 @@ http.interceptors.response.use(
     return response.data as never
   },
   (error: AxiosError<ResultBody>) => {
+    if (error.response?.status === 401) {
+      clearAuthSession()
+      redirectToLoginIfNeeded()
+    }
     const message = error.response?.data?.msg || error.message || '网络请求失败'
     ElMessage.error(message)
     return Promise.reject(error)

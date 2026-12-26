@@ -537,5 +537,14 @@ CREATE TABLE IF NOT EXISTS user_agent_recent (
   COMMENT='用户最近使用Agent表';
 
 -- =====================================================
+-- 默认登录账号：admin / 123456
+-- 密码为 SHA-256("123456") 十六进制，仅用于教学演示；生产环境请使用 BCrypt 等慢哈希
+-- =====================================================
+INSERT INTO sys_user (username, password, nickname, status)
+SELECT 'admin', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '管理员', 1
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'admin');
+
+-- =====================================================
 -- 初始化完成
 -- =====================================================

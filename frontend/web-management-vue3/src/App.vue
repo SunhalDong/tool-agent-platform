@@ -1,11 +1,24 @@
 <script setup lang="ts">
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const isLoginPage = computed(() => route.path === '/login')
+
+async function handleLogout() {
+  await auth.logout()
+  ElMessage.success('已退出登录')
+  router.replace('/login')
+}
 </script>
 
 <template>
-  <div class="app-shell">
+  <RouterView v-if="isLoginPage" />
+  <div v-else class="app-shell">
     <header class="app-header">
       <div class="brand">
         <span class="brand-mark">AI</span>
@@ -37,8 +50,9 @@ const route = useRoute()
         </RouterLink>
       </nav>
       <div class="header-user">
-        <span class="user-avatar">孟</span>
-        <span>开发账号</span>
+        <span class="user-avatar">{{ auth.avatarText }}</span>
+        <span>{{ auth.displayName }}</span>
+        <el-button text size="small" @click="handleLogout">退出登录</el-button>
       </div>
     </header>
     <main class="app-main">

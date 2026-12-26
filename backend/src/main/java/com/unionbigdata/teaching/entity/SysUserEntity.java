@@ -8,7 +8,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 新库的 sys_user 表（仅本模块读取名称做展示，正式登录模块后续替换/补齐）。
+ * sys_user 用户表。
  */
 @Data
 @TableName("sys_user")
@@ -16,11 +16,17 @@ public class SysUserEntity {
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
     private String username;
+
+    /** 密码哈希（SHA-256 十六进制），登录校验使用 */
     private String password;
+
     private String nickname;
     private String email;
     private String avatar;
+
+    /** 状态：0禁用，1正常 */
     private Integer status;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
