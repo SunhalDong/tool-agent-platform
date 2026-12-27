@@ -554,5 +554,16 @@ FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'admin');
 
 -- =====================================================
+-- skill 新增
+-- compatibility TEXT NULL COMMENT '环境要求',
+-- metadata TEXT NULL COMMENT '自定义元数据',
+-- example TEXT NULL COMMENT '示例',
+-- is_public TINYINT NOT NULL DEFAULT 0 COMMENT '是否公开：0私密，1公开',
+-- =====================================================
+ALTER TABLE skill ADD COLUMN compatibility TEXT DEFAULT NULL COMMENT '环境要求';
+ALTER TABLE skill ADD COLUMN metadata TEXT DEFAULT NULL COMMENT '自定义元数据';
+ALTER TABLE skill ADD COLUMN example TEXT DEFAULT NULL COMMENT '示例';
+
+-- =====================================================
 -- 初始化完成
 -- =====================================================
