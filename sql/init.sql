@@ -563,7 +563,6 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'admin');
 ALTER TABLE skill ADD COLUMN compatibility TEXT DEFAULT NULL COMMENT '环境要求';
 ALTER TABLE skill ADD COLUMN metadata TEXT DEFAULT NULL COMMENT '自定义元数据';
 ALTER TABLE skill ADD COLUMN example TEXT DEFAULT NULL COMMENT '示例';
-ALTER TABLE skill ADD COLUMN is_public TINYINT NOT NULL DEFAULT 0 COMMENT '0私密，1公开';
 
 -- =====================================================
 -- 初始化完成
