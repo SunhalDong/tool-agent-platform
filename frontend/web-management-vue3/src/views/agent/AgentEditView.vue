@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus'
 import { ArrowLeft, Bottom, Delete, Plus, Top } from '@element-plus/icons-vue'
 import TagPicker from '@/components/agent/TagPicker.vue'
+import { createConversation, stopGeneration, streamChat } from '@/api/conversation'
 import {
   bindAgentMcp,
   bindAgentSkills,
@@ -58,6 +59,14 @@ interface AgentForm {
   isPublic: number
 }
 
+interface DebugMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  streaming?: boolean
+  error?: boolean
+}
+
 const route = useRoute()
 const router = useRouter()
 const initialId = () => {
@@ -74,7 +83,12 @@ const publishing = ref(false)
 const avatarUploading = ref(false)
 const detail = ref<AgentDetailVO | null>(null)
 const readOnly = computed(() => !!detail.value && detail.value.ownerId !== currentUserId)
-const previewInput = ref('')
+const debugInput = ref('')
+const debugMessages = ref<DebugMessage[]>([])
+const debugSending = ref(false)
+const debugConversationId = ref<number | null>(null)
+const debugMessagesRef = ref<HTMLElement | null>(null)
+let debugAbortController: AbortController | null = null
 
 const form = reactive<AgentForm>({
   name: '',
@@ -406,7 +420,7 @@ async function saveAll(): Promise<number | null> {
 }
 
 async function handleSave() {
-  if (saving.value || publishing.value) return
+  if (saving.value || publishing.value || debugSending.value) return
   saving.value = true
   const wasNew = agentId.value == null
   try {
@@ -425,7 +439,7 @@ async function handleSave() {
 }
 
 async function handlePublish() {
-  if (saving.value || publishing.value) return
+  if (saving.value || publishing.value || debugSending.value) return
   publishing.value = true
   const wasNew = agentId.value == null
   try {
@@ -445,7 +459,7 @@ async function handlePublish() {
 }
 
 async function handleEnterChat() {
-  if (saving.value || publishing.value) return
+  if (saving.value || publishing.value || debugSending.value) return
   if (agentId.value == null) {
     ElMessage.warning('请先保存并发布 Agent 后再进入对话')
     return
@@ -466,6 +480,143 @@ async function handleEnterChat() {
     saving.value = false
   }
 }
+
+async function scrollDebugToBottom() {
+  await nextTick()
+  const el = debugMessagesRef.value
+  if (el) el.scrollTop = el.scrollHeight
+}
+
+function useDebugQuestion(question: string) {
+  if (readOnly.value || debugSending.value) return
+  debugInput.value = question
+}
+
+function resetDebugConversation() {
+  if (debugSending.value) {
+    ElMessage.warning('请先停止当前调试生成')
+    return
+  }
+  debugConversationId.value = null
+  debugMessages.value = []
+  debugInput.value = ''
+}
+
+async function handleSendDebug() {
+  const content = debugInput.value.trim()
+  if (!content || debugSending.value || readOnly.value) return
+  if (!validateBasic()) return
+
+  debugSending.value = true
+  const userTempId = `debug-user-${Date.now()}`
+  const assistantTempId = `debug-assistant-${Date.now()}`
+  const wasNew = agentId.value == null
+  let stage: 'save' | 'chat' = 'save'
+
+  try {
+    const id = await saveAll()
+    if (id == null) return
+    if (wasNew) {
+      await router.replace({ name: 'agent-edit', params: { id } })
+    }
+    await refreshDetail()
+
+    stage = 'chat'
+    let conversationId = debugConversationId.value
+    if (conversationId == null) {
+      const created = await createConversation({
+        agentId: id,
+        userId: currentUserId,
+        title: `调试：${form.name.trim() || 'Agent'}`,
+      })
+      conversationId = created.id
+      debugConversationId.value = conversationId
+    }
+
+    debugInput.value = ''
+    debugMessages.value.push(
+      { id: userTempId, role: 'user', content },
+      { id: assistantTempId, role: 'assistant', content: '', streaming: true },
+    )
+    await scrollDebugToBottom()
+
+    debugAbortController = new AbortController()
+    await streamChat(conversationId, content, {
+      signal: debugAbortController.signal,
+      onDelta: (payload) => {
+        const target = debugMessages.value.find((item) => item.id === assistantTempId)
+        if (!target || !payload?.content) return
+        target.content += payload.content
+        void scrollDebugToBottom()
+      },
+      onDone: (payload) => {
+        const target = debugMessages.value.find((item) => item.id === assistantTempId)
+        if (!target) return
+        if (payload?.content !== undefined) target.content = payload.content
+        target.streaming = false
+      },
+      onStopped: (payload) => {
+        const target = debugMessages.value.find((item) => item.id === assistantTempId)
+        if (!target) return
+        if (payload?.content !== undefined) target.content = payload.content
+        target.streaming = false
+      },
+      onError: (payload) => {
+        const target = debugMessages.value.find((item) => item.id === assistantTempId)
+        const message = payload?.message || '模型调用失败'
+        if (target) {
+          target.content = target.content || message
+          target.streaming = false
+          target.error = true
+        }
+        ElMessage.error(message)
+      },
+    })
+  } catch (err) {
+    if (stage === 'save') return
+    const target = debugMessages.value.find((item) => item.id === assistantTempId)
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      if (target) target.streaming = false
+    } else {
+      const message = err instanceof Error ? err.message : '调试发送失败'
+      ElMessage.error(message)
+      if (target) {
+        target.content = target.content || message
+        target.streaming = false
+        target.error = true
+      }
+    }
+  } finally {
+    debugAbortController = null
+    debugSending.value = false
+  }
+}
+
+async function handleStopDebug() {
+  if (!debugSending.value) return
+  const conversationId = debugConversationId.value
+  if (conversationId != null) {
+    try {
+      await stopGeneration(conversationId)
+    } catch {
+      // 忽略停止接口错误，仍中止前端流
+    }
+  }
+  debugAbortController?.abort()
+  debugAbortController = null
+  debugMessages.value.forEach((item) => {
+    if (item.streaming) item.streaming = false
+  })
+  debugSending.value = false
+  ElMessage.info('已停止生成')
+}
+
+onBeforeUnmount(() => {
+  if (debugSending.value && debugConversationId.value != null) {
+    void stopGeneration(debugConversationId.value).catch(() => {})
+  }
+  debugAbortController?.abort()
+})
 
 function goBack() {
   router.push('/agents')
@@ -784,7 +935,7 @@ function goBack() {
             <div class="section-heading">
               <div>
                 <h2>对话助手调试</h2>
-                <p>预览开场白与推荐问题；实际模型调试为 P1，待对话模块接入。</p>
+                <p>使用当前草稿真实调用模型；发送前自动保存草稿，调试会话标题以“调试：”开头。</p>
               </div>
             </div>
             <div class="debug-preview">
@@ -800,18 +951,60 @@ function goBack() {
                 {{ form.openingMessage || '暂无开场白' }}
               </div>
               <div v-if="form.suggestedQuestions.filter(Boolean).length" class="preview-questions">
-                <span v-for="(question, index) in form.suggestedQuestions.filter(Boolean)" :key="index" class="preview-question">
+                <button
+                  v-for="(question, index) in form.suggestedQuestions.filter(Boolean)"
+                  :key="index"
+                  type="button"
+                  class="preview-question"
+                  :disabled="readOnly || debugSending"
+                  @click="useDebugQuestion(question)"
+                >
                   {{ question }}
-                </span>
+                </button>
+              </div>
+              <div v-if="debugMessages.length" ref="debugMessagesRef" class="debug-messages">
+                <div
+                  v-for="message in debugMessages"
+                  :key="message.id"
+                  class="debug-message"
+                  :class="[message.role, { streaming: message.streaming, error: message.error }]"
+                >
+                  <span v-if="message.streaming && !message.content" class="debug-thinking">思考中...</span>
+                  <template v-else>{{ message.content }}</template>
+                </div>
+              </div>
+              <div class="debug-toolbar">
+                <span>{{ debugConversationId ? '调试会话已创建' : '发送首条消息后自动创建调试会话' }}</span>
+                <el-button
+                  text
+                  size="small"
+                  :disabled="debugSending || debugMessages.length === 0"
+                  @click="resetDebugConversation"
+                >
+                  新对话
+                </el-button>
               </div>
               <el-input
-                v-model="previewInput"
+                v-model="debugInput"
                 type="textarea"
                 :rows="3"
-                placeholder="调试问题输入框（P1，后续接入模型）"
+                :disabled="readOnly || debugSending"
+                :placeholder="readOnly ? '只读模式不可调试' : '输入调试问题，发送前会自动保存当前草稿'"
               />
-              <el-button type="primary" disabled style="width: 100%">发送（调试功能后续接入）</el-button>
-              <p class="debug-tip">右栏为 PRD 的「对话助手调试」预留；当前只做静态预览，不影响保存与发布。</p>
+              <div class="debug-actions">
+                <el-button v-if="debugSending" type="danger" plain @click="handleStopDebug">停止生成</el-button>
+                <el-button
+                  type="primary"
+                  :loading="debugSending"
+                  :disabled="readOnly || saving || publishing || !debugInput.trim()"
+                  @click="handleSendDebug"
+                >
+                  {{ debugSending ? '调试中' : '发送调试' }}
+                </el-button>
+              </div>
+              <p class="debug-tip">
+                调试会使用当前表单的提示词、模型参数、MCP 与 Skill 配置；调试会话会保留在“对话管理”中。
+              </p>
             </div>
           </section>
         </div>
@@ -1311,10 +1504,101 @@ function goBack() {
   border: 1px solid #e6e8f5;
   color: #5b647d;
   font-size: 12px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
   background: #fff;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.preview-question:hover:not(:disabled) {
+  border-color: #4f46e5;
+  color: #4f46e5;
+}
+
+.preview-question:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.debug-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 10px 2px;
+  border-top: 1px solid #eef0f6;
+  border-bottom: 1px solid #eef0f6;
+  scroll-behavior: smooth;
+}
+
+.debug-message {
+  max-width: 92%;
+  padding: 9px 11px;
+  border-radius: 11px;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.debug-message.user {
+  align-self: flex-end;
+  border-bottom-right-radius: 3px;
+  background: #4f46e5;
+  color: #fff;
+}
+
+.debug-message.assistant {
+  align-self: flex-start;
+  border: 1px solid #e6e8f5;
+  border-bottom-left-radius: 3px;
+  background: #fff;
+  color: #3e4a61;
+}
+
+.debug-message.assistant.streaming::after {
+  content: '▍';
+  margin-left: 2px;
+  color: #7c74ee;
+  animation: blink-cursor 1s steps(1) infinite;
+}
+
+.debug-message.error {
+  border-color: #f6c8c8;
+  background: #fff5f5;
+  color: #b54b4b;
+}
+
+.debug-thinking {
+  color: #9aa3b5;
+}
+
+.debug-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  color: #9aa3b5;
+  font-size: 11px;
+}
+
+.debug-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.debug-actions .el-button {
+  flex: 1;
+}
+
+@keyframes blink-cursor {
+  50% {
+    opacity: 0;
+  }
 }
 
 .debug-tip {
