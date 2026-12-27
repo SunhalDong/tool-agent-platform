@@ -213,7 +213,7 @@ public class McpServerServiceImpl implements IMcpServerService {
                 .in(EntityTagEntity::getEntityId, serverIds));
         Map<Long, String> tagNameById = new HashMap<>();
         if (!links.isEmpty()) {
-            tagMapper.selectBatchIds(links.stream().map(EntityTagEntity::getTagId).collect(Collectors.toSet()))
+            tagMapper.selectByIds(links.stream().map(EntityTagEntity::getTagId).collect(Collectors.toSet()))
                     .forEach(t -> tagNameById.put(t.getId(), t.getName()));
         }
         Map<Long, List<String>> tagsByServer = new HashMap<>();
@@ -662,7 +662,7 @@ public class McpServerServiceImpl implements IMcpServerService {
                 .in(EntityTagEntity::getEntityId, ids));
         Map<Long, String> tagNames = new HashMap<>();
         if (!links.isEmpty()) {
-            tagMapper.selectBatchIds(links.stream().map(EntityTagEntity::getTagId).collect(Collectors.toSet()))
+            tagMapper.selectByIds(links.stream().map(EntityTagEntity::getTagId).collect(Collectors.toSet()))
                     .forEach(t -> tagNames.put(t.getId(), t.getName()));
         }
         Map<Long, List<String>> tagsByEntity = new HashMap<>();

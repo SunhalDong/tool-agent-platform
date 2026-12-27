@@ -3,9 +3,9 @@ package com.unionbigdata.teaching.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
-import com.baomidou.mybatisplus.annotation.TableName;
 
 @TableName(value = "skill", autoResultMap = true)
 public class SkillEntity {
@@ -15,7 +15,7 @@ public class SkillEntity {
 
     /** 用户id **/
     @TableField("user_id")
-    private Long user_id;
+    private Long userId;
 
     /** 技能名称 **/
     private String name;
@@ -28,35 +28,37 @@ public class SkillEntity {
 
     /** 来源：INTERNAL内部创建，EXTERNAL外部导入 **/
     @TableField("source_type")
-    private String source_type;
+    private String sourceType;
 
     /** 外部导入包存储路径（文件树在该目录下） **/
-    private String package_path;
+    @TableField("package_path")
+    private String packagePath;
 
     /** 技能版本 **/
     private String version;
 
     /** 已发布版本号 **/
     @TableField("published_version")
-    private String published_version;
+    private String publishedVersion;
 
     /** 最新更新时间 **/
-    private LocalDateTime published_at;
+    @TableField("published_at")
+    private LocalDateTime publishedAt;
 
     /** 状态：0禁用，1启用 **/
     private Integer status;
 
     /** 最新更新人id **/
     @TableField("updated_by")
-    private Long updated_by;
+    private Long updatedBy;
 
     /** 创建时间 **/
     @TableField("created_at")
-    private LocalDateTime created_at;
+    private LocalDateTime createdAt;
 
     /** 更新时间 **/
     @TableField("updated_at")
-    private LocalDateTime updated_at;
+    private LocalDateTime updatedAt;
 
     /** 环境要求 */
     private String compatibility;
@@ -72,7 +74,7 @@ public class SkillEntity {
 
     /** skill是否公开 */
     @TableField("is_public")
-    private Boolean is_public;
+    private Boolean isPublic;
 
     public Long getId() {
         return id;
@@ -82,12 +84,12 @@ public class SkillEntity {
         this.id = id;
     }
 
-    public Long getUser_id() {
-        return user_id;
+    public Long getUserId() {
+        return userId;
     }
 
-    public void setUser_id(Long user_id) {
-        this.user_id = user_id;
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 
     public String getName() {
@@ -114,20 +116,20 @@ public class SkillEntity {
         this.content = content;
     }
 
-    public String getSource_type() {
-        return source_type;
+    public String getSourceType() {
+        return sourceType;
     }
 
-    public void setSource_type(String source_type) {
-        this.source_type = source_type;
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
     }
 
-    public String getPackage_path() {
-        return package_path;
+    public String getPackagePath() {
+        return packagePath;
     }
 
-    public void setPackage_path(String package_path) {
-        this.package_path = package_path;
+    public void setPackagePath(String packagePath) {
+        this.packagePath = packagePath;
     }
 
     public String getVersion() {
@@ -138,20 +140,20 @@ public class SkillEntity {
         this.version = version;
     }
 
-    public String getPublished_version() {
-        return published_version;
+    public String getPublishedVersion() {
+        return publishedVersion;
     }
 
-    public void setPublished_version(String published_version) {
-        this.published_version = published_version;
+    public void setPublishedVersion(String publishedVersion) {
+        this.publishedVersion = publishedVersion;
     }
 
-    public LocalDateTime getPublished_at() {
-        return published_at;
+    public LocalDateTime getPublishedAt() {
+        return publishedAt;
     }
 
-    public void setPublished_at(LocalDateTime published_at) {
-        this.published_at = published_at;
+    public void setPublishedAt(LocalDateTime publishedAt) {
+        this.publishedAt = publishedAt;
     }
 
     public Integer getStatus() {
@@ -162,28 +164,28 @@ public class SkillEntity {
         this.status = status;
     }
 
-    public Long getUpdated_by() {
-        return updated_by;
+    public Long getUpdatedBy() {
+        return updatedBy;
     }
 
-    public void setUpdated_by(Long updated_by) {
-        this.updated_by = updated_by;
+    public void setUpdatedBy(Long updatedBy) {
+        this.updatedBy = updatedBy;
     }
 
-    public LocalDateTime getCreated_at() {
-        return created_at;
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
     }
 
-    public void setCreated_at(LocalDateTime created_at) {
-        this.created_at = created_at;
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 
-    public LocalDateTime getUpdated_at() {
-        return updated_at;
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
     }
 
-    public void setUpdated_at(LocalDateTime updated_at) {
-        this.updated_at = updated_at;
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public String getCompatibility() {
@@ -210,12 +212,12 @@ public class SkillEntity {
         this.example = example;
     }
 
-    public Boolean getIs_public() {
-        return is_public;
+    public Boolean getIsPublic() {
+        return isPublic;
     }
 
-    public void setIs_public(Boolean is_public) {
-        this.is_public = is_public;
+    public void setIsPublic(Boolean isPublic) {
+        this.isPublic = isPublic;
     }
 
 }

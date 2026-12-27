@@ -64,29 +64,33 @@ const router = createRouter({
       meta: { title: '关于' },
     },
     {
-      path: '/:pathMatch(.*)*',
-      redirect: '/agents',
-    },
-    {
       path: '/skill',
-      name: 'SkillList',
-      component: () => import('@/views/skill/SkillList.vue')
+      name: 'skill-list',
+      component: () => import('../views/skill/SkillList.vue'),
+      meta: { title: 'Skills 管理' },
     },
     {
       path: '/skill/create',
-      name: 'SkillCreate',
-      component: () => import('@/views/skill/SkillEdit.vue')
-    },
-    {
-      path: '/skill/:id/edit',
-      name: 'SkillEdit',
-      component: () => import('@/views/skill/SkillEdit.vue')
+      name: 'skill-create',
+      component: () => import('../views/skill/SkillEdit.vue'),
+      meta: { title: '新建 Skill' },
     },
     {
       path: '/skill/import',
-      name: 'SkillImport',
-      component: () => import('@/views/skill/SkillImport.vue')
-    }
+      name: 'skill-import',
+      component: () => import('../views/skill/SkillImport.vue'),
+      meta: { title: '导入 Skill 包' },
+    },
+    {
+      path: '/skill/:id/edit',
+      name: 'skill-edit',
+      component: () => import('../views/skill/SkillEdit.vue'),
+      meta: { title: '编辑 Skill' },
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/agents',
+    },
   ],
 })
 

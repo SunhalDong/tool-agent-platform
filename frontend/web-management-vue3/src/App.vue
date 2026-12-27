@@ -46,7 +46,13 @@ async function handleLogout() {
         >
           MCP 服务管理
         </RouterLink>
-        <span class="nav-item disabled" title="由其他模块负责">Skills 管理</span>
+        <RouterLink
+          to="/skill"
+          class="nav-item"
+          :class="{ active: route.path.startsWith('/skill') }"
+        >
+          Skills 管理
+        </RouterLink>
         <RouterLink
           to="/about"
           class="nav-item"

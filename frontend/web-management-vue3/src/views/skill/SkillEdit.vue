@@ -80,6 +80,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { createSkill, updateSkill, getSkillDetail, publishSkill } from '@/api/skill'
+import { validateSkillMetadata } from '@/utils/skill'
 
 const route = useRoute()
 const router = useRouter()
@@ -136,8 +137,7 @@ async function loadDetail() {
     form.example = data.example ?? ''
     form.is_public = Boolean(data.isPublic ?? data.is_public)
   } catch (e) {
-    console.error(e)
-    ElMessage.error('加载详情失败')
+    console.error('加载详情失败:', e)
   }
 }
 
@@ -146,6 +146,11 @@ function goBack() {
 }
 
 async function handleSave(publish: boolean) {
+  const metadataError = validateSkillMetadata(form.metadata)
+  if (metadataError) {
+    ElMessage.warning(metadataError)
+    return
+  }
   try {
     await formRef.value?.validate()
   } catch {
@@ -153,25 +158,38 @@ async function handleSave(publish: boolean) {
   }
 
   saving.value = true
+  const editing = isEdit.value
+  let skillId: number | string = route.params.id as string
   try {
     const payload = { ...form }
-    let skillId: number | string = route.params.id as string
-
-    if (isEdit.value) {
+    if (editing) {
       await updateSkill(skillId, payload)
     } else {
       skillId = await createSkill(payload)
     }
+  } catch (e) {
+    console.error('保存失败:', e)
+    saving.value = false
+    return
+  }
 
-    if (publish) {
-      await publishSkill(skillId)
-      ElMessage.success('已保存并发布')
-    } else {
-      ElMessage.success('保存成功')
-    }
+  if (!publish) {
+    ElMessage.success('保存成功')
+    router.push('/skill')
+    saving.value = false
+    return
+  }
+
+  try {
+    await publishSkill(skillId)
+    ElMessage.success('已保存并发布')
     router.push('/skill')
   } catch (e) {
-    console.error(e)
+    console.error('发布失败:', e)
+    ElMessage.warning(
+      editing ? '已保存，但发布失败，请在编辑页重试发布' : '已保存，但发布失败，即将进入编辑页重试发布'
+    )
+    router.replace(`/skill/${skillId}/edit`)
   } finally {
     saving.value = false
   }

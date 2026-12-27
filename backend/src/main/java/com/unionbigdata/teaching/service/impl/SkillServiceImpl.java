@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.unionbigdata.teaching.common.BusinessException;
+import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.entity.AgentSkillEntity;
 import com.unionbigdata.teaching.entity.SkillEntity;
 import com.unionbigdata.teaching.mapper.AgentSkillMapper;
@@ -56,24 +58,24 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         SkillEntity entity = new SkillEntity();
         LocalDateTime now = LocalDateTime.now();
 
-        entity.setUser_id(loginUserId);
+        entity.setUserId(loginUserId);
         entity.setName(req.getName());
         entity.setDescription(req.getDescription());
         entity.setContent(req.getContent());
-        entity.setSource_type(req.getSource_type());
-        entity.setPackage_path(req.getPackage_path());
+        entity.setSourceType(req.getSource_type());
+        entity.setPackagePath(req.getPackage_path());
         entity.setVersion(req.getVersion());
         entity.setCompatibility(req.getCompatibility());
         entity.setMetadata(req.getMetadata());
         entity.setExample(req.getExample());
-        entity.setIs_public(Boolean.TRUE.equals(req.getIs_public()));
+        entity.setIsPublic(Boolean.TRUE.equals(req.getIs_public()));
 
-        entity.setPublished_version(null);
-        entity.setPublished_at(null);
+        entity.setPublishedVersion(null);
+        entity.setPublishedAt(null);
         entity.setStatus(1);
-        entity.setUpdated_by(loginUserId);
-        entity.setCreated_at(now);
-        entity.setUpdated_at(now);
+        entity.setUpdatedBy(loginUserId);
+        entity.setCreatedAt(now);
+        entity.setUpdatedAt(now);
 
         this.save(entity);
         return entity.getId();
@@ -83,29 +85,27 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     public void update(Long id, SkillSaveReq req, Long loginUserId) {
         SkillEntity entity = this.getById(id);
         if (entity == null) {
-            throw new RuntimeException("Skill不存在，id=" + id);
+            throw new BusinessException(ErrorCode.SKILL_NOT_FOUND, "Skill 不存在，id=" + id);
         }
-        if (entity.getUser_id() != null && !entity.getUser_id().equals(loginUserId)) {
-            throw new RuntimeException("无权编辑该 Skill");
-        }
+        requireOwner(entity, loginUserId, "无权编辑该 Skill");
 
-        checkDuplicate(entity.getUser_id(), req.getName(), req.getVersion(), id);
+        checkDuplicate(entity.getUserId(), req.getName(), req.getVersion(), id);
 
         entity.setName(req.getName());
         entity.setDescription(req.getDescription());
         entity.setContent(req.getContent());
-        entity.setSource_type(req.getSource_type());
-        entity.setPackage_path(req.getPackage_path());
+        entity.setSourceType(req.getSource_type());
+        entity.setPackagePath(req.getPackage_path());
         entity.setVersion(req.getVersion());
         entity.setCompatibility(req.getCompatibility());
         entity.setMetadata(req.getMetadata());
         entity.setExample(req.getExample());
         if (req.getIs_public() != null) {
-            entity.setIs_public(req.getIs_public());
+            entity.setIsPublic(req.getIs_public());
         }
 
-        entity.setUpdated_by(loginUserId);
-        entity.setUpdated_at(LocalDateTime.now());
+        entity.setUpdatedBy(loginUserId);
+        entity.setUpdatedAt(LocalDateTime.now());
 
         this.updateById(entity);
     }
@@ -114,16 +114,14 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     public void delete(Long id, Long loginUserId) {
         SkillEntity entity = this.getById(id);
         if (entity == null) {
-            throw new RuntimeException("Skill不存在，id=" + id);
+            throw new BusinessException(ErrorCode.SKILL_NOT_FOUND, "Skill 不存在，id=" + id);
         }
-        if (entity.getUser_id() != null && !entity.getUser_id().equals(loginUserId)) {
-            throw new RuntimeException("无权删除该 Skill");
-        }
+        requireOwner(entity, loginUserId, "无权删除该 Skill");
 
         Number bindCount = agentSkillMapper.selectCount(
                 new QueryWrapper<AgentSkillEntity>().eq("skill_id", id));
         if (bindCount != null && bindCount.longValue() > 0) {
-            throw new RuntimeException("该 Skill 已被 Agent 绑定，请先解绑后再删除");
+            throw new BusinessException(ErrorCode.CONFLICT, "该 Skill 已被 Agent 绑定，请先解绑后再删除");
         }
 
         this.removeById(id);
@@ -133,14 +131,15 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     public void publish(Long id, Long loginUserId) {
         SkillEntity entity = this.getById(id);
         if (entity == null) {
-            throw new RuntimeException("Skill不存在，id=" + id);
+            throw new BusinessException(ErrorCode.SKILL_NOT_FOUND, "Skill 不存在，id=" + id);
         }
+        requireOwner(entity, loginUserId, "无权发布该 Skill");
 
         LocalDateTime now = LocalDateTime.now();
-        entity.setPublished_version(entity.getVersion());
-        entity.setPublished_at(now);
-        entity.setUpdated_by(loginUserId);
-        entity.setUpdated_at(now);
+        entity.setPublishedVersion(entity.getVersion());
+        entity.setPublishedAt(now);
+        entity.setUpdatedBy(loginUserId);
+        entity.setUpdatedAt(now);
 
         this.updateById(entity);
     }
@@ -155,6 +154,9 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
                 : 20L;
 
         QueryWrapper<SkillEntity> wrapper = new QueryWrapper<>();
+        // 可见范围：公开的，或自己创建的（私密仅拥有者可见）
+        long uid = loginUserId == null ? 1L : loginUserId;
+        wrapper.and(w -> w.eq("is_public", 1).or().eq("user_id", uid));
 
         if (query != null) {
             String filterType = query.getFilterType();
@@ -200,7 +202,9 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
 
     @Override
     public List<String> getAllTags(Long loginUserId) {
-        List<SkillEntity> all = this.list();
+        long uid = loginUserId == null ? 1L : loginUserId;
+        List<SkillEntity> all = this.list(new QueryWrapper<SkillEntity>()
+                .and(w -> w.eq("is_public", 1).or().eq("user_id", uid)));
         Set<String> tagSet = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         if (all != null) {
             for (SkillEntity entity : all) {
@@ -214,7 +218,10 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     public SkillListVO getDetail(Long id, Long loginUserId) {
         SkillEntity entity = this.getById(id);
         if (entity == null) {
-            throw new RuntimeException("Skill不存在，id=" + id);
+            throw new BusinessException(ErrorCode.SKILL_NOT_FOUND, "Skill 不存在，id=" + id);
+        }
+        if (!canView(entity, loginUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权查看该 Skill");
         }
         return toListVO(entity);
     }
@@ -223,12 +230,13 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     public void updatePublicSwitch(Long id, Integer isPublic, Long loginUserId) {
         SkillEntity entity = this.getById(id);
         if (entity == null) {
-            throw new RuntimeException("Skill不存在，id=" + id);
+            throw new BusinessException(ErrorCode.SKILL_NOT_FOUND, "Skill 不存在，id=" + id);
         }
+        requireOwner(entity, loginUserId, "无权修改该 Skill 的公开状态");
 
-        entity.setIs_public(isPublic != null && isPublic == 1);
-        entity.setUpdated_by(loginUserId);
-        entity.setUpdated_at(LocalDateTime.now());
+        entity.setIsPublic(isPublic != null && isPublic == 1);
+        entity.setUpdatedBy(loginUserId);
+        entity.setUpdatedAt(LocalDateTime.now());
 
         this.updateById(entity);
     }
@@ -236,11 +244,11 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     @Override
     public Map<String, Object> uploadZip(MultipartFile file, Long loginUserId) {
         if (file == null || file.isEmpty()) {
-            throw new RuntimeException("上传文件不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "上传文件不能为空");
         }
         String originalFilename = file.getOriginalFilename();
         if (originalFilename == null || !originalFilename.toLowerCase().endsWith(".zip")) {
-            throw new RuntimeException("仅支持 .zip 格式的 Skill 包");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持 .zip 格式的 Skill 包");
         }
 
         String uuid = UUID.randomUUID().toString().replace("-", "");
@@ -265,12 +273,12 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
                         continue;
                     }
                     if (++count > maxFiles) {
-                        throw new RuntimeException("包内文件数量过多，最多支持 " + maxFiles + " 个文件");
+                        throw new BusinessException(ErrorCode.BAD_REQUEST, "包内文件数量过多，最多支持 " + maxFiles + " 个文件");
                     }
 
                     Path target = rootDir.resolve(entryName).normalize();
                     if (!target.startsWith(rootDir)) {
-                        throw new RuntimeException("非法压缩包路径: " + entryName);
+                        throw new BusinessException(ErrorCode.BAD_REQUEST, "非法压缩包路径: " + entryName);
                     }
 
                     if (entry.isDirectory()) {
@@ -287,7 +295,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         } catch (RuntimeException e) {
             throw e;
         } catch (IOException e) {
-            throw new RuntimeException("解压 Skill 包失败: " + e.getMessage());
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "解压 Skill 包失败: " + e.getMessage());
         }
 
         List<Map<String, Object>> files = new ArrayList<>();
@@ -323,7 +331,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
                 }
             }
         } catch (IOException e) {
-            throw new RuntimeException("读取解压文件失败: " + e.getMessage());
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "读取解压文件失败: " + e.getMessage());
         }
 
         Map<String, Map<String, Object>> nodeMap = new HashMap<>();
@@ -374,7 +382,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
                 }
             }
         } catch (IOException e) {
-            throw new RuntimeException("构建文件树失败: " + e.getMessage());
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "构建文件树失败: " + e.getMessage());
         }
 
         sortTree(rootChildren);
@@ -539,6 +547,20 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         return parsed;
     }
 
+    /** 仅拥有者可修改；历史数据 user_id 为空时按可修改处理 */
+    private void requireOwner(SkillEntity entity, Long loginUserId, String message) {
+        if (entity.getUserId() != null && !entity.getUserId().equals(loginUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, message);
+        }
+    }
+
+    /** 公开的或自己创建的 Skill 才可见 */
+    private boolean canView(SkillEntity entity, Long loginUserId) {
+        return entity.getUserId() == null
+                || entity.getUserId().equals(loginUserId)
+                || Boolean.TRUE.equals(entity.getIsPublic());
+    }
+
     private void checkDuplicate(Long userId, String name, String version, Long excludeId) {
         QueryWrapper<SkillEntity> wrapper = new QueryWrapper<>();
         wrapper.eq("user_id", userId)
@@ -549,7 +571,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         }
         Number count = this.count(wrapper);
         if (count != null && count.longValue() > 0) {
-            throw new RuntimeException("已存在同名同版本的 Skill");
+            throw new BusinessException(ErrorCode.CONFLICT, "已存在同名同版本的 Skill");
         }
     }
 
@@ -559,23 +581,23 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
 
         SkillListVO vo = new SkillListVO();
         vo.setId(entity.getId());
-        vo.setUser_id(entity.getUser_id());
+        vo.setUser_id(entity.getUserId());
         vo.setName(entity.getName());
         vo.setDescription(entity.getDescription());
         vo.setContent(entity.getContent());
-        vo.setSource_type(entity.getSource_type() == null ? "INTERNAL" : entity.getSource_type());
-        vo.setPackage_path(entity.getPackage_path());
+        vo.setSource_type(entity.getSourceType() == null ? "INTERNAL" : entity.getSourceType());
+        vo.setPackage_path(entity.getPackagePath());
         vo.setVersion(entity.getVersion());
-        vo.setPublished_version(entity.getPublished_version());
-        vo.setPublished_at(entity.getPublished_at());
+        vo.setPublished_version(entity.getPublishedVersion());
+        vo.setPublished_at(entity.getPublishedAt());
         vo.setStatus(entity.getStatus());
-        vo.setCreated_at(entity.getCreated_at());
-        vo.setUpdated_at(entity.getUpdated_at() != null ? entity.getUpdated_at() : entity.getCreated_at());
+        vo.setCreated_at(entity.getCreatedAt());
+        vo.setUpdated_at(entity.getUpdatedAt() != null ? entity.getUpdatedAt() : entity.getCreatedAt());
         vo.setCompatibility(entity.getCompatibility());
         vo.setMetadata(entity.getMetadata());
         vo.setExample(entity.getExample());
 
-        Boolean pub = Boolean.TRUE.equals(entity.getIs_public());
+        Boolean pub = Boolean.TRUE.equals(entity.getIsPublic());
         vo.setIsPublic(pub);
         vo.setIs_public(pub);
         vo.setTags(parseTags(entity.getMetadata()));

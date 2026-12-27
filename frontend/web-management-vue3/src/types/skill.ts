@@ -50,3 +50,26 @@ export interface PageResult<T> {
   size?: number
   pages?: number
 }
+
+export interface SkillTreeItem {
+  name: string
+  path: string
+  isDir: boolean
+  size?: number
+  children?: SkillTreeItem[]
+}
+
+export interface SkillUploadResult {
+  package_path: string
+  tree: SkillTreeItem[]
+  skillMdPath?: string
+  skillMdContent?: string
+  parsed?: {
+    name?: string
+    description?: string
+    version?: string
+    compatibility?: string
+    metadata?: string
+    example?: string
+  }
+}

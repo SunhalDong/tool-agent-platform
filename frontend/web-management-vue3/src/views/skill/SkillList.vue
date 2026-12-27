@@ -91,7 +91,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, Upload, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import SkillCard from '@/components/SkillCard.vue'
+import SkillCard from './SkillCard.vue'
 import { deleteSkill, getSkillPage, getSkillTags, publishSkill, setSkillPublic } from '@/api/skill'
 import type { SkillListVO, SkillPageQuery } from '@/types/skill'
 
@@ -168,7 +168,6 @@ function goEdit(skill: SkillListVO) {
     ElMessage.warning('缺少 Skill ID')
     return
   }
-  sessionStorage.setItem(`skill_edit_cache_${id}`, JSON.stringify(skill))
   router.push(`/skill/${id}/edit`)
 }
 
@@ -190,11 +189,11 @@ async function handlePublicChange(skill: SkillListVO, val: boolean) {
   try {
     await setSkillPublic(id, val)
     ElMessage.success(val ? '已设为公开' : '已设为不公开')
-  } catch (e: any) {
+  } catch (e) {
     s.is_public = oldSnake
     s.isPublic = oldIsPublic
     list.value = [...list.value]
-    ElMessage.error(e?.response?.data?.message || e?.message || '切换公开状态失败')
+    console.error('切换公开状态失败:', e)
   }
 }
 
@@ -209,13 +208,16 @@ async function handlePublish(skill: SkillListVO) {
 
   try {
     const s: any = skill
-    const id = s.id ?? s.skillId ?? s.skill_id
+    const id = s?.id ?? s?.skillId ?? s?.skill_id
+    if (id == null) {
+      ElMessage.warning('缺少 Skill ID')
+      return
+    }
     await publishSkill(id)
     ElMessage.success('发布成功')
     await loadList()
-  } catch (e: any) {
+  } catch (e) {
     console.error('发布失败:', e)
-    ElMessage.error(e?.response?.data?.message || e?.message || '发布失败')
   }
 }
 
@@ -251,9 +253,8 @@ async function handleDelete(skill: SkillListVO) {
     }
     await loadList()
     await loadTags()
-  } catch (e: any) {
+  } catch (e) {
     console.error('删除失败:', e)
-    ElMessage.error(e?.response?.data?.message || e?.message || '删除失败')
   }
 }
 

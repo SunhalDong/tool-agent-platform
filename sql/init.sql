@@ -170,6 +170,10 @@ CREATE TABLE IF NOT EXISTS skill (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    compatibility TEXT DEFAULT NULL COMMENT '环境要求',
+    metadata TEXT DEFAULT NULL COMMENT '自定义元数据',
+    example TEXT DEFAULT NULL COMMENT '示例',
+    is_public TINYINT NOT NULL DEFAULT 0 COMMENT '是否公开：0私密，1公开',
     PRIMARY KEY (id),
     UNIQUE KEY uk_skill_user_name_version (user_id, name, version),
     KEY idx_skill_status (status),
@@ -181,7 +185,8 @@ CREATE TABLE IF NOT EXISTS skill (
         FOREIGN KEY (updated_by) REFERENCES sys_user (id)
         ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT chk_skill_status CHECK (status IN (0, 1)),
-    CONSTRAINT chk_skill_source_type CHECK (source_type IN ('INTERNAL', 'EXTERNAL'))
+    CONSTRAINT chk_skill_source_type CHECK (source_type IN ('INTERNAL', 'EXTERNAL')),
+    CONSTRAINT chk_skill_is_public CHECK (is_public IN (0, 1))
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
@@ -552,17 +557,6 @@ INSERT INTO sys_user (username, password, nickname, status)
 SELECT 'admin', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '管理员', 1
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'admin');
-
--- =====================================================
--- skill 新增
--- compatibility TEXT NULL COMMENT '环境要求',
--- metadata TEXT NULL COMMENT '自定义元数据',
--- example TEXT NULL COMMENT '示例',
--- is_public TINYINT NOT NULL DEFAULT 0 COMMENT '是否公开：0私密，1公开',
--- =====================================================
-ALTER TABLE skill ADD COLUMN compatibility TEXT DEFAULT NULL COMMENT '环境要求';
-ALTER TABLE skill ADD COLUMN metadata TEXT DEFAULT NULL COMMENT '自定义元数据';
-ALTER TABLE skill ADD COLUMN example TEXT DEFAULT NULL COMMENT '示例';
 
 -- =====================================================
 -- 初始化完成

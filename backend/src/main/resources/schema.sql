@@ -170,6 +170,10 @@ CREATE TABLE IF NOT EXISTS skill (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    compatibility TEXT DEFAULT NULL COMMENT '环境要求',
+    metadata TEXT DEFAULT NULL COMMENT '自定义元数据',
+    example TEXT DEFAULT NULL COMMENT '示例',
+    is_public TINYINT NOT NULL DEFAULT 0 COMMENT '是否公开：0私密，1公开',
     PRIMARY KEY (id),
     UNIQUE KEY uk_skill_user_name_version (user_id, name, version),
     KEY idx_skill_status (status),
@@ -181,7 +185,8 @@ CREATE TABLE IF NOT EXISTS skill (
         FOREIGN KEY (updated_by) REFERENCES sys_user (id)
         ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT chk_skill_status CHECK (status IN (0, 1)),
-    CONSTRAINT chk_skill_source_type CHECK (source_type IN ('INTERNAL', 'EXTERNAL'))
+    CONSTRAINT chk_skill_source_type CHECK (source_type IN ('INTERNAL', 'EXTERNAL')),
+    CONSTRAINT chk_skill_is_public CHECK (is_public IN (0, 1))
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
@@ -554,15 +559,52 @@ FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'admin');
 
 -- =====================================================
--- skill 新增
--- compatibility TEXT NULL COMMENT '环境要求',
--- metadata TEXT NULL COMMENT '自定义元数据',
--- example TEXT NULL COMMENT '示例',
--- is_public TINYINT NOT NULL DEFAULT 0 COMMENT '是否公开：0私密，1公开',
+-- skill 增量列（兼容旧库）：MySQL 8 不支持 ADD COLUMN IF NOT EXISTS，
+-- 这里按 information_schema 判断列是否存在后再动态执行，保证 schema.sql 幂等可重复执行
 -- =====================================================
-ALTER TABLE skill ADD COLUMN compatibility TEXT DEFAULT NULL COMMENT '环境要求';
-ALTER TABLE skill ADD COLUMN metadata TEXT DEFAULT NULL COMMENT '自定义元数据';
-ALTER TABLE skill ADD COLUMN example TEXT DEFAULT NULL COMMENT '示例';
+SET @ddl := (
+    SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE skill ADD COLUMN compatibility TEXT DEFAULT NULL COMMENT ''环境要求''',
+              'DO 0')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'skill' AND COLUMN_NAME = 'compatibility'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl := (
+    SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE skill ADD COLUMN metadata TEXT DEFAULT NULL COMMENT ''自定义元数据''',
+              'DO 0')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'skill' AND COLUMN_NAME = 'metadata'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl := (
+    SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE skill ADD COLUMN example TEXT DEFAULT NULL COMMENT ''示例''',
+              'DO 0')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'skill' AND COLUMN_NAME = 'example'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl := (
+    SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE skill ADD COLUMN is_public TINYINT NOT NULL DEFAULT 0 COMMENT ''是否公开：0私密，1公开''',
+              'DO 0')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'skill' AND COLUMN_NAME = 'is_public'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- =====================================================
 -- 初始化完成

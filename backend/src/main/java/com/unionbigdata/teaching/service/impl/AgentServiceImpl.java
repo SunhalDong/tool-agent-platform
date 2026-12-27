@@ -197,7 +197,7 @@ public class AgentServiceImpl implements IAgentService {
                 .eq(AgentMcpEntity::getAgentId, id).orderByAsc(AgentMcpEntity::getId));
         List<Long> mcpIds = mcpLinks.stream().map(AgentMcpEntity::getMcpServerId).filter(Objects::nonNull).toList();
         Map<Long, McpServerEntity> serverMap = mcpIds.isEmpty() ? Collections.emptyMap()
-                : mcpServerMapper.selectBatchIds(mcpIds).stream().collect(Collectors.toMap(McpServerEntity::getId, Function.identity()));
+                : mcpServerMapper.selectByIds(mcpIds).stream().collect(Collectors.toMap(McpServerEntity::getId, Function.identity()));
         List<AgentMcpBindingVO> mcpVos = new ArrayList<>();
         for (Long mcpId : mcpIds) {
             McpServerEntity server = serverMap.get(mcpId);
@@ -219,7 +219,7 @@ public class AgentServiceImpl implements IAgentService {
                 .orderByAsc(AgentToolEntity::getToolId));
         List<Long> toolIds = toolLinks.stream().map(AgentToolEntity::getToolId).filter(Objects::nonNull).toList();
         Map<Long, ToolEntity> toolMap = toolIds.isEmpty() ? Collections.emptyMap()
-                : toolMapper.selectBatchIds(toolIds).stream().collect(Collectors.toMap(ToolEntity::getId, Function.identity()));
+                : toolMapper.selectByIds(toolIds).stream().collect(Collectors.toMap(ToolEntity::getId, Function.identity()));
         List<AgentToolBindingVO> toolVos = new ArrayList<>();
         for (AgentToolEntity link : toolLinks) {
             ToolEntity tool = toolMap.get(link.getToolId());
@@ -244,7 +244,7 @@ public class AgentServiceImpl implements IAgentService {
                 .eq(AgentSkillEntity::getAgentId, id).orderByAsc(AgentSkillEntity::getSortOrder).orderByAsc(AgentSkillEntity::getId));
         List<Long> skillIds = skillLinks.stream().map(AgentSkillEntity::getSkillId).filter(Objects::nonNull).toList();
         Map<Long, SkillEntity> skillMap = skillIds.isEmpty() ? Collections.emptyMap()
-                : skillMapper.selectBatchIds(skillIds).stream().collect(Collectors.toMap(SkillEntity::getId, Function.identity()));
+                : skillMapper.selectByIds(skillIds).stream().collect(Collectors.toMap(SkillEntity::getId, Function.identity()));
         List<AgentSkillBindingVO> skillVos = new ArrayList<>();
         for (AgentSkillEntity link : skillLinks) {
             SkillEntity skill = skillMap.get(link.getSkillId());
@@ -497,7 +497,7 @@ public class AgentServiceImpl implements IAgentService {
         }
         List<Long> agentIds = recents.stream().map(UserAgentRecentEntity::getAgentId).filter(Objects::nonNull).distinct().toList();
         Map<Long, AgentEntity> agentMap = agentIds.isEmpty() ? Collections.emptyMap()
-                : agentMapper.selectBatchIds(agentIds).stream().collect(Collectors.toMap(AgentEntity::getId, Function.identity()));
+                : agentMapper.selectByIds(agentIds).stream().collect(Collectors.toMap(AgentEntity::getId, Function.identity()));
         List<AgentRecentVO> result = new ArrayList<>();
         for (UserAgentRecentEntity recent : recents) {
             AgentEntity agent = agentMap.get(recent.getAgentId());
@@ -748,7 +748,7 @@ public class AgentServiceImpl implements IAgentService {
                 .in(EntityTagEntity::getEntityId, agentIds));
         Set<Long> allTagIds = links.stream().map(EntityTagEntity::getTagId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, TagEntity> tagById = allTagIds.isEmpty() ? Collections.emptyMap()
-                : tagMapper.selectBatchIds(allTagIds).stream().collect(Collectors.toMap(TagEntity::getId, Function.identity()));
+                : tagMapper.selectByIds(allTagIds).stream().collect(Collectors.toMap(TagEntity::getId, Function.identity()));
         Map<Long, List<TagVO>> tagsByEntity = new HashMap<>();
         for (EntityTagEntity link : links) {
             TagEntity tag = tagById.get(link.getTagId());
@@ -768,7 +768,7 @@ public class AgentServiceImpl implements IAgentService {
             }
         }
         Map<Long, SysUserEntity> userById = userIds.isEmpty() ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(userIds).stream().collect(Collectors.toMap(SysUserEntity::getId, Function.identity()));
+                : sysUserMapper.selectByIds(userIds).stream().collect(Collectors.toMap(SysUserEntity::getId, Function.identity()));
 
         for (AgentEntity a : agents) {
             AgentListVO vo = new AgentListVO();
@@ -899,7 +899,7 @@ public class AgentServiceImpl implements IAgentService {
         if (unique.size() > 5) {
             throw badRequest("最多选择 5 个标签");
         }
-        List<TagEntity> tags = tagMapper.selectBatchIds(unique);
+        List<TagEntity> tags = tagMapper.selectByIds(unique);
         if (tags.size() != unique.size()) {
             throw badRequest("存在无效的标签");
         }

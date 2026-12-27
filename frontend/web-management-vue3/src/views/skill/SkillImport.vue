@@ -164,6 +164,7 @@ import {
   Document
 } from '@element-plus/icons-vue'
 import { createSkill, publishSkill, uploadZip } from '@/api/skill'
+import { validateSkillMetadata } from '@/utils/skill'
 
 const router = useRouter()
 
@@ -236,7 +237,7 @@ function parseSkillMdContent(md: string, fallbackName = '') {
   const scanLimit = Math.min(lines.length, 40)
 
   for (let i = 0; i < scanLimit; i++) {
-    const raw = lines[i].trim()
+    const raw = (lines[i] ?? '').trim()
     if (!raw) continue
     if (/^\\*-{3,}$/.test(raw)) continue
 
@@ -266,7 +267,7 @@ function parseSkillMdContent(md: string, fallbackName = '') {
   if (!res.name && firstHeading) res.name = firstHeading
   if (!res.name) {
     const m = text.match(/^#\s+(.+)$/m)
-    if (m) res.name = m[1].trim()
+    if (m && m[1]) res.name = m[1].trim()
   }
 
   if (!res.description) {
@@ -335,9 +336,8 @@ async function handleFileChange(uploadFile: any) {
     await nextTick()
     treeRef.value?.filter(treeKeyword.value)
     ElMessage.success('上传并解析成功')
-  } catch (e: any) {
+  } catch (e) {
     console.error('上传失败:', e)
-    ElMessage.error(e?.response?.data?.message || e?.message || '上传解析失败')
   } finally {
     uploading.value = false
   }
@@ -357,6 +357,11 @@ async function handleSave(publish: boolean) {
     ElMessage.warning('请先上传 Skill 包')
     return
   }
+  const metadataError = validateSkillMetadata(form.metadata)
+  if (metadataError) {
+    ElMessage.warning(metadataError)
+    return
+  }
 
   try {
     await formRef.value?.validate()
@@ -365,23 +370,35 @@ async function handleSave(publish: boolean) {
   }
 
   saving.value = true
+  let id: number
   try {
     const payload = {
       ...form,
       source_type: 'EXTERNAL',
       package_path: packagePath.value || form.package_path || null
     }
-    const id = await createSkill(payload)
-    if (publish) {
-      await publishSkill(id)
-      ElMessage.success('导入并发布成功')
-    } else {
-      ElMessage.success('导入保存成功')
-    }
-    router.push('/skill')
-  } catch (e: any) {
+    id = await createSkill(payload)
+  } catch (e) {
     console.error('保存失败:', e)
-    ElMessage.error(e?.response?.data?.message || e?.message || '保存失败')
+    saving.value = false
+    return
+  }
+
+  if (!publish) {
+    ElMessage.success('导入保存成功')
+    router.push('/skill')
+    saving.value = false
+    return
+  }
+
+  try {
+    await publishSkill(id)
+    ElMessage.success('导入并发布成功')
+    router.push('/skill')
+  } catch (e) {
+    console.error('发布失败:', e)
+    ElMessage.warning('已保存，但发布失败，即将进入编辑页重试发布')
+    router.replace(`/skill/${id}/edit`)
   } finally {
     saving.value = false
   }
