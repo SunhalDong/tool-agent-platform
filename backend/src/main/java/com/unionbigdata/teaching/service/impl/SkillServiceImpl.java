@@ -1,0 +1,605 @@
+package com.unionbigdata.teaching.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.unionbigdata.teaching.entity.AgentSkillEntity;
+import com.unionbigdata.teaching.entity.SkillEntity;
+import com.unionbigdata.teaching.mapper.AgentSkillMapper;
+import com.unionbigdata.teaching.mapper.SkillMapper;
+import com.unionbigdata.teaching.service.ISkillService;
+import com.unionbigdata.teaching.vo.SkillListVO;
+import com.unionbigdata.teaching.vo.SkillPageQuery;
+import com.unionbigdata.teaching.vo.SkillSaveReq;
+import jakarta.annotation.Resource;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+@Service
+public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> implements ISkillService {
+
+    @Resource
+    private AgentSkillMapper agentSkillMapper;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Override
+    public Long create(SkillSaveReq req, Long loginUserId) {
+        checkDuplicate(loginUserId, req.getName(), req.getVersion(), null);
+
+        SkillEntity entity = new SkillEntity();
+        LocalDateTime now = LocalDateTime.now();
+
+        entity.setUser_id(loginUserId);
+        entity.setName(req.getName());
+        entity.setDescription(req.getDescription());
+        entity.setContent(req.getContent());
+        entity.setSource_type(req.getSource_type());
+        entity.setPackage_path(req.getPackage_path());
+        entity.setVersion(req.getVersion());
+        entity.setCompatibility(req.getCompatibility());
+        entity.setMetadata(req.getMetadata());
+        entity.setExample(req.getExample());
+        entity.setIs_public(Boolean.TRUE.equals(req.getIs_public()));
+
+        entity.setPublished_version(null);
+        entity.setPublished_at(null);
+        entity.setStatus(1);
+        entity.setUpdated_by(loginUserId);
+        entity.setCreated_at(now);
+        entity.setUpdated_at(now);
+
+        this.save(entity);
+        return entity.getId();
+    }
+
+    @Override
+    public void update(Long id, SkillSaveReq req, Long loginUserId) {
+        SkillEntity entity = this.getById(id);
+        if (entity == null) {
+            throw new RuntimeException("Skill不存在，id=" + id);
+        }
+        if (entity.getUser_id() != null && !entity.getUser_id().equals(loginUserId)) {
+            throw new RuntimeException("无权编辑该 Skill");
+        }
+
+        checkDuplicate(entity.getUser_id(), req.getName(), req.getVersion(), id);
+
+        entity.setName(req.getName());
+        entity.setDescription(req.getDescription());
+        entity.setContent(req.getContent());
+        entity.setSource_type(req.getSource_type());
+        entity.setPackage_path(req.getPackage_path());
+        entity.setVersion(req.getVersion());
+        entity.setCompatibility(req.getCompatibility());
+        entity.setMetadata(req.getMetadata());
+        entity.setExample(req.getExample());
+        if (req.getIs_public() != null) {
+            entity.setIs_public(req.getIs_public());
+        }
+
+        entity.setUpdated_by(loginUserId);
+        entity.setUpdated_at(LocalDateTime.now());
+
+        this.updateById(entity);
+    }
+
+    @Override
+    public void delete(Long id, Long loginUserId) {
+        SkillEntity entity = this.getById(id);
+        if (entity == null) {
+            throw new RuntimeException("Skill不存在，id=" + id);
+        }
+        if (entity.getUser_id() != null && !entity.getUser_id().equals(loginUserId)) {
+            throw new RuntimeException("无权删除该 Skill");
+        }
+
+        Number bindCount = agentSkillMapper.selectCount(
+                new QueryWrapper<AgentSkillEntity>().eq("skill_id", id));
+        if (bindCount != null && bindCount.longValue() > 0) {
+            throw new RuntimeException("该 Skill 已被 Agent 绑定，请先解绑后再删除");
+        }
+
+        this.removeById(id);
+    }
+
+    @Override
+    public void publish(Long id, Long loginUserId) {
+        SkillEntity entity = this.getById(id);
+        if (entity == null) {
+            throw new RuntimeException("Skill不存在，id=" + id);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        entity.setPublished_version(entity.getVersion());
+        entity.setPublished_at(now);
+        entity.setUpdated_by(loginUserId);
+        entity.setUpdated_at(now);
+
+        this.updateById(entity);
+    }
+
+    @Override
+    public Page<SkillListVO> page(SkillPageQuery query, Long loginUserId) {
+        long pageNum = (query != null && query.getPageNum() != null && query.getPageNum() > 0)
+                ? query.getPageNum()
+                : 1L;
+        long pageSize = (query != null && query.getPageSize() != null && query.getPageSize() > 0)
+                ? query.getPageSize()
+                : 20L;
+
+        QueryWrapper<SkillEntity> wrapper = new QueryWrapper<>();
+
+        if (query != null) {
+            String filterType = query.getFilterType();
+            if ("public".equalsIgnoreCase(filterType)) {
+                wrapper.eq("is_public", 1);
+            } else if ("private".equalsIgnoreCase(filterType)) {
+                wrapper.eq("is_public", 0);
+            }
+
+            String keyword = query.getKeyword();
+            if (keyword != null && !keyword.trim().isEmpty()) {
+                String kw = keyword.trim();
+                wrapper.and(w -> {
+                    w.like("name", kw);
+                    if (kw.matches("\\d+")) {
+                        w.or().eq("id", Long.valueOf(kw));
+                    }
+                });
+            }
+
+            // 标签筛选：匹配 metadata JSON 中的 "tag"
+            String tag = query.getTag();
+            if (tag != null && !tag.trim().isEmpty()) {
+                String quoted = "\"" + tag.trim().replace("\"", "\\\"") + "\"";
+                wrapper.like("metadata", quoted);
+            }
+        }
+
+        wrapper.orderByDesc("updated_at");
+
+        Page<SkillEntity> entityPage = this.page(new Page<>(pageNum, pageSize), wrapper);
+        Page<SkillListVO> voPage = new Page<>(entityPage.getCurrent(), entityPage.getSize(), entityPage.getTotal());
+
+        List<SkillListVO> records = new ArrayList<>();
+        if (entityPage.getRecords() != null) {
+            for (SkillEntity entity : entityPage.getRecords()) {
+                records.add(toListVO(entity));
+            }
+        }
+        voPage.setRecords(records);
+        return voPage;
+    }
+
+    @Override
+    public List<String> getAllTags(Long loginUserId) {
+        List<SkillEntity> all = this.list();
+        Set<String> tagSet = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (all != null) {
+            for (SkillEntity entity : all) {
+                tagSet.addAll(parseTags(entity.getMetadata()));
+            }
+        }
+        return new ArrayList<>(tagSet);
+    }
+
+    @Override
+    public SkillListVO getDetail(Long id, Long loginUserId) {
+        SkillEntity entity = this.getById(id);
+        if (entity == null) {
+            throw new RuntimeException("Skill不存在，id=" + id);
+        }
+        return toListVO(entity);
+    }
+
+    @Override
+    public void updatePublicSwitch(Long id, Integer isPublic, Long loginUserId) {
+        SkillEntity entity = this.getById(id);
+        if (entity == null) {
+            throw new RuntimeException("Skill不存在，id=" + id);
+        }
+
+        entity.setIs_public(isPublic != null && isPublic == 1);
+        entity.setUpdated_by(loginUserId);
+        entity.setUpdated_at(LocalDateTime.now());
+
+        this.updateById(entity);
+    }
+
+    @Override
+    public Map<String, Object> uploadZip(MultipartFile file, Long loginUserId) {
+        if (file == null || file.isEmpty()) {
+            throw new RuntimeException("上传文件不能为空");
+        }
+        String originalFilename = file.getOriginalFilename();
+        if (originalFilename == null || !originalFilename.toLowerCase().endsWith(".zip")) {
+            throw new RuntimeException("仅支持 .zip 格式的 Skill 包");
+        }
+
+        String uuid = UUID.randomUUID().toString().replace("-", "");
+        Path rootDir = Paths.get(System.getProperty("user.dir"), "uploads", "skill-packages", uuid)
+                .toAbsolutePath().normalize();
+
+        int maxFiles = 2000;
+        try {
+            Files.createDirectories(rootDir);
+
+            byte[] zipBytes = file.getBytes();
+            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes), StandardCharsets.UTF_8)) {
+                ZipEntry entry;
+                int count = 0;
+                while ((entry = zis.getNextEntry()) != null) {
+                    String entryName = entry.getName();
+                    if (entryName == null || entryName.trim().isEmpty()) {
+                        continue;
+                    }
+                    entryName = entryName.replace("\\", "/");
+                    if (entryName.contains("__MACOSX") || entryName.endsWith(".DS_Store")) {
+                        continue;
+                    }
+                    if (++count > maxFiles) {
+                        throw new RuntimeException("包内文件数量过多，最多支持 " + maxFiles + " 个文件");
+                    }
+
+                    Path target = rootDir.resolve(entryName).normalize();
+                    if (!target.startsWith(rootDir)) {
+                        throw new RuntimeException("非法压缩包路径: " + entryName);
+                    }
+
+                    if (entry.isDirectory()) {
+                        Files.createDirectories(target);
+                    } else {
+                        if (target.getParent() != null) {
+                            Files.createDirectories(target.getParent());
+                        }
+                        Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    zis.closeEntry();
+                }
+            }
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new RuntimeException("解压 Skill 包失败: " + e.getMessage());
+        }
+
+        List<Map<String, Object>> files = new ArrayList<>();
+        List<Map<String, Object>> tree = new ArrayList<>();
+        String skillMdContent = "";
+        String skillMdPath = "";
+        int bestSkillDepth = Integer.MAX_VALUE;
+
+        String rootName = originalFilename.replaceAll("(?i)\\.zip$", "");
+
+        try (Stream<Path> walk = Files.walk(rootDir)) {
+            List<Path> paths = walk.filter(p -> !p.equals(rootDir)).sorted().collect(Collectors.toList());
+            for (Path p : paths) {
+                String rel = rootDir.relativize(p).toString().replace("\\", "/");
+                String fileName = p.getFileName().toString();
+                boolean isDir = Files.isDirectory(p);
+                long size = isDir ? 0 : Files.size(p);
+                int level = rel.split("/").length;
+
+                if (!isDir) {
+                    Map<String, Object> item = new HashMap<>();
+                    item.put("name", fileName);
+                    item.put("path", rel);
+                    item.put("size", size);
+                    item.put("level", level);
+                    files.add(item);
+
+                    if (fileName.equalsIgnoreCase("skill.md") && level < bestSkillDepth) {
+                        bestSkillDepth = level;
+                        skillMdPath = rel;
+                        skillMdContent = Files.readString(p, StandardCharsets.UTF_8);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("读取解压文件失败: " + e.getMessage());
+        }
+
+        Map<String, Map<String, Object>> nodeMap = new HashMap<>();
+        List<Map<String, Object>> rootChildren = new ArrayList<>();
+
+        try (Stream<Path> walk = Files.walk(rootDir)) {
+            List<Path> paths = walk.filter(p -> !p.equals(rootDir))
+                    .sorted(Comparator.comparingInt((Path p) -> {
+                        String rel = rootDir.relativize(p).toString().replace("\\", "/");
+                        return rel.split("/").length;
+                    }).thenComparing(p -> rootDir.relativize(p).toString()))
+                    .collect(Collectors.toList());
+
+            for (Path p : paths) {
+                String rel = rootDir.relativize(p).toString().replace("\\", "/");
+                String[] parts = rel.split("/");
+                if (parts.length > 3) {
+                    continue;
+                }
+                String parentPath = parts.length == 1 ? "" : rel.substring(0, rel.lastIndexOf('/'));
+                String name = p.getFileName().toString();
+                boolean isDir = Files.isDirectory(p);
+                long size = 0;
+                try {
+                    size = isDir ? 0 : Files.size(p);
+                } catch (IOException ignored) {
+                }
+
+                Map<String, Object> node = new HashMap<>();
+                node.put("name", name);
+                node.put("path", rel);
+                node.put("isDir", isDir);
+                node.put("size", size);
+                node.put("children", new ArrayList<Map<String, Object>>());
+                nodeMap.put(rel, node);
+
+                if (parentPath.isEmpty()) {
+                    rootChildren.add(node);
+                } else {
+                    Map<String, Object> parent = nodeMap.get(parentPath);
+                    if (parent != null) {
+                        @SuppressWarnings("unchecked")
+                        List<Map<String, Object>> children = (List<Map<String, Object>>) parent.get("children");
+                        children.add(node);
+                    } else {
+                        rootChildren.add(node);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("构建文件树失败: " + e.getMessage());
+        }
+
+        sortTree(rootChildren);
+
+        Map<String, Object> rootNode = new HashMap<>();
+        rootNode.put("name", rootName.isEmpty() ? "根目录" : rootName);
+        rootNode.put("path", "");
+        rootNode.put("isDir", true);
+        rootNode.put("children", rootChildren);
+        tree.add(rootNode);
+
+        Map<String, Object> parsed = parseSkillMd(skillMdContent, rootName);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("package_path", "uploads/skill-packages/" + uuid);
+        result.put("files", files);
+        result.put("tree", tree);
+        result.put("skillMdPath", skillMdPath);
+        result.put("skillMdContent", skillMdContent);
+        result.put("parsed", parsed);
+        result.putAll(parsed);
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void sortTree(List<Map<String, Object>> nodes) {
+        nodes.sort((a, b) -> {
+            boolean da = Boolean.TRUE.equals(a.get("isDir"));
+            boolean db = Boolean.TRUE.equals(b.get("isDir"));
+            if (da != db)
+                return da ? -1 : 1;
+            return String.valueOf(a.get("name")).compareToIgnoreCase(String.valueOf(b.get("name")));
+        });
+        for (Map<String, Object> n : nodes) {
+            Object ch = n.get("children");
+            if (ch instanceof List) {
+                sortTree((List<Map<String, Object>>) ch);
+            }
+        }
+    }
+
+    private Map<String, Object> parseSkillMd(String content, String fallbackName) {
+        Map<String, Object> parsed = new HashMap<>();
+        String name = "";
+        String description = "";
+        String version = "1.0.0";
+        String compatibility = "";
+        String metadata = "";
+        String example = "";
+
+        if (content != null && !content.trim().isEmpty()) {
+            String text = content
+                    .replace("\uFEFF", "")
+                    .replace("\r\n", "\n")
+                    .replace("\r", "\n")
+                    .trim();
+
+            if (!text.contains("\n") && text.contains("\\n")) {
+                text = text.replace("\\n", "\n");
+            }
+
+            String[] lines = text.split("\n");
+            String firstHeading = "";
+            int scanLimit = Math.min(lines.length, 40);
+
+            for (int i = 0; i < scanLimit; i++) {
+                String raw = lines[i].trim();
+                if (raw.isEmpty())
+                    continue;
+                if (raw.matches("^\\\\*-{3,}$"))
+                    continue;
+
+                if (raw.startsWith("#")) {
+                    if (firstHeading.isEmpty()) {
+                        firstHeading = raw.replaceFirst("^#+\\s*", "").trim();
+                    }
+                    break;
+                }
+
+                int idx = raw.indexOf(':');
+                if (idx <= 0)
+                    continue;
+
+                String key = raw.substring(0, idx).trim().toLowerCase();
+                String val = raw.substring(idx + 1).trim();
+                if ((val.startsWith("\"") && val.endsWith("\"")) ||
+                        (val.startsWith("'") && val.endsWith("'"))) {
+                    if (val.length() >= 2)
+                        val = val.substring(1, val.length() - 1);
+                }
+
+                switch (key) {
+                    case "name":
+                    case "title":
+                        if (!val.isEmpty())
+                            name = val;
+                        break;
+                    case "description":
+                        if (!val.isEmpty())
+                            description = val;
+                        break;
+                    case "version":
+                        if (!val.isEmpty())
+                            version = val;
+                        break;
+                    case "compatibility":
+                        compatibility = val;
+                        break;
+                    case "metadata":
+                        metadata = val;
+                        break;
+                    case "example":
+                        example = val;
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            if (name.isEmpty() && !firstHeading.isEmpty()) {
+                name = firstHeading;
+            }
+            if (name.isEmpty()) {
+                Matcher m = Pattern.compile("(?m)^#\\s+(.+)$").matcher(text);
+                if (m.find()) {
+                    name = m.group(1).trim();
+                }
+            }
+
+            if (description.isEmpty()) {
+                for (String rawLine : text.split("\n")) {
+                    String t = rawLine.trim();
+                    if (t.isEmpty())
+                        continue;
+                    if (t.matches("^\\\\*-{3,}$"))
+                        continue;
+                    if (t.startsWith("#"))
+                        continue;
+                    if (t.startsWith("```"))
+                        continue;
+                    if (t.matches("^(name|title|version|description|compatibility|metadata|example)\\s*:.*"))
+                        continue;
+                    description = t;
+                    break;
+                }
+            }
+        }
+
+        if (name.isEmpty()) {
+            name = (fallbackName == null || fallbackName.isEmpty()) ? "外部导入 Skill" : fallbackName;
+        }
+        if (description.isEmpty()) {
+            description = name + " 技能";
+        }
+
+        parsed.put("name", name);
+        parsed.put("description", description);
+        parsed.put("version", version);
+        parsed.put("compatibility", compatibility);
+        parsed.put("metadata", metadata);
+        parsed.put("example", example);
+        return parsed;
+    }
+
+    private void checkDuplicate(Long userId, String name, String version, Long excludeId) {
+        QueryWrapper<SkillEntity> wrapper = new QueryWrapper<>();
+        wrapper.eq("user_id", userId)
+                .eq("name", name)
+                .eq("version", version);
+        if (excludeId != null) {
+            wrapper.ne("id", excludeId);
+        }
+        Number count = this.count(wrapper);
+        if (count != null && count.longValue() > 0) {
+            throw new RuntimeException("已存在同名同版本的 Skill");
+        }
+    }
+
+    private SkillListVO toListVO(SkillEntity entity) {
+        if (entity == null)
+            return null;
+
+        SkillListVO vo = new SkillListVO();
+        vo.setId(entity.getId());
+        vo.setUser_id(entity.getUser_id());
+        vo.setName(entity.getName());
+        vo.setDescription(entity.getDescription());
+        vo.setContent(entity.getContent());
+        vo.setSource_type(entity.getSource_type() == null ? "INTERNAL" : entity.getSource_type());
+        vo.setPackage_path(entity.getPackage_path());
+        vo.setVersion(entity.getVersion());
+        vo.setPublished_version(entity.getPublished_version());
+        vo.setPublished_at(entity.getPublished_at());
+        vo.setStatus(entity.getStatus());
+        vo.setCreated_at(entity.getCreated_at());
+        vo.setUpdated_at(entity.getUpdated_at() != null ? entity.getUpdated_at() : entity.getCreated_at());
+        vo.setCompatibility(entity.getCompatibility());
+        vo.setMetadata(entity.getMetadata());
+        vo.setExample(entity.getExample());
+
+        Boolean pub = Boolean.TRUE.equals(entity.getIs_public());
+        vo.setIsPublic(pub);
+        vo.setIs_public(pub);
+        vo.setTags(parseTags(entity.getMetadata()));
+        return vo;
+    }
+
+    private List<String> parseTags(String metadata) {
+        if (metadata == null || metadata.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        try {
+            JsonNode node = objectMapper.readTree(metadata);
+            JsonNode tagsNode = node.get("tags");
+            if (tagsNode != null && tagsNode.isArray()) {
+                List<String> list = new ArrayList<>();
+                for (JsonNode n : tagsNode) {
+                    if (n.isTextual()) {
+                        list.add(n.asText());
+                    }
+                }
+                return list;
+            }
+        } catch (Exception ignored) {
+        }
+        return Collections.emptyList();
+    }
+}
