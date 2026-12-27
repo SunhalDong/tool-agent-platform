@@ -143,11 +143,16 @@ function handleMore(command: string | number | object, row: AgentListVO) {
 
 async function handleDelete(row: AgentListVO) {
   try {
-    await ElMessageBox.confirm(`确定删除 Agent「${row.name}」吗？删除后将从默认列表中隐藏。`, '删除确认', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      `确定删除 Agent「${row.name}」吗？删除后将同时删除该 Agent 下的所有对话及历史消息，且不可恢复。`,
+      '删除确认',
+      {
+        type: 'warning',
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消',
+        confirmButtonClass: 'el-button--danger',
+      },
+    )
   } catch {
     return
   }

@@ -27,6 +27,7 @@ import com.unionbigdata.teaching.entity.AgentEntity;
 import com.unionbigdata.teaching.entity.AgentMcpEntity;
 import com.unionbigdata.teaching.entity.AgentSkillEntity;
 import com.unionbigdata.teaching.entity.AgentToolEntity;
+import com.unionbigdata.teaching.entity.ConversationEntity;
 import com.unionbigdata.teaching.entity.EntityTagEntity;
 import com.unionbigdata.teaching.entity.McpServerEntity;
 import com.unionbigdata.teaching.entity.SkillEntity;
@@ -38,6 +39,7 @@ import com.unionbigdata.teaching.mapper.AgentMapper;
 import com.unionbigdata.teaching.mapper.AgentMcpMapper;
 import com.unionbigdata.teaching.mapper.AgentSkillMapper;
 import com.unionbigdata.teaching.mapper.AgentToolMapper;
+import com.unionbigdata.teaching.mapper.ConversationMapper;
 import com.unionbigdata.teaching.mapper.EntityTagMapper;
 import com.unionbigdata.teaching.mapper.McpServerMapper;
 import com.unionbigdata.teaching.mapper.SkillMapper;
@@ -104,6 +106,7 @@ public class AgentServiceImpl implements IAgentService {
     private final AgentMcpMapper agentMcpMapper;
     private final AgentToolMapper agentToolMapper;
     private final AgentSkillMapper agentSkillMapper;
+    private final ConversationMapper conversationMapper;
     private final TagMapper tagMapper;
     private final EntityTagMapper entityTagMapper;
     private final UserAgentRecentMapper recentMapper;
@@ -306,6 +309,11 @@ public class AgentServiceImpl implements IAgentService {
     public void deleteAgent(Long id, Long currentUserId) {
         requireUser(currentUserId);
         AgentEntity existing = requireOwned(id, currentUserId);
+        // 删除该 Agent 名下的所有对话（message 表外键配置了 ON DELETE CASCADE，会自动级联删除历史消息）
+        conversationMapper.delete(new LambdaQueryWrapper<ConversationEntity>()
+                .eq(ConversationEntity::getAgentId, existing.getId()));
+        recentMapper.delete(new LambdaQueryWrapper<UserAgentRecentEntity>()
+                .eq(UserAgentRecentEntity::getAgentId, existing.getId()));
         agentMapper.update(null, new LambdaUpdateWrapper<AgentEntity>()
                 .eq(AgentEntity::getId, existing.getId())
                 .set(AgentEntity::getStatus, AgentStatus.OFFLINE)

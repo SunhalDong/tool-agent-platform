@@ -17,7 +17,9 @@ import com.unionbigdata.teaching.mapper.AgentMapper;
 import com.unionbigdata.teaching.mapper.ConversationMapper;
 import com.unionbigdata.teaching.mapper.MessageMapper;
 import com.unionbigdata.teaching.mapper.SysUserMapper;
+import com.unionbigdata.teaching.model.ResolvedModelConfig;
 import com.unionbigdata.teaching.service.IConversationService;
+import com.unionbigdata.teaching.service.IModelCatalogService;
 import com.unionbigdata.teaching.vo.ChatRequestVO;
 import com.unionbigdata.teaching.vo.ConversationCreateVO;
 import com.unionbigdata.teaching.vo.ConversationDetailVO;
@@ -68,6 +70,7 @@ public class ConversationServiceImpl implements IConversationService {
     private final MessageMapper messageMapper;
     private final AgentMapper agentMapper;
     private final SysUserMapper sysUserMapper;
+    private final IModelCatalogService modelCatalogService;
     private final ObjectMapper objectMapper;
 
     /** 正在流式生成的会话注册表，用于 /stop 中止生成 */
@@ -77,11 +80,13 @@ public class ConversationServiceImpl implements IConversationService {
             MessageMapper messageMapper,
             AgentMapper agentMapper,
             SysUserMapper sysUserMapper,
+            IModelCatalogService modelCatalogService,
             ObjectMapper objectMapper) {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
         this.agentMapper = agentMapper;
         this.sysUserMapper = sysUserMapper;
+        this.modelCatalogService = modelCatalogService;
         this.objectMapper = objectMapper;
     }
 
@@ -191,17 +196,33 @@ public class ConversationServiceImpl implements IConversationService {
             throw new BusinessException(ErrorCode.AGENT_NOT_FOUND, "Agent 不存在，agentId=" + conversation.getAgentId());
         }
 
-        // 读取环境变量并构建 Spring AI ChatModel（未配置时在建立 SSE 前直接抛业务异常）
-        String baseUrl = readEnvOrProp("MODEL_BASE_URL");
-        String apiKey = readEnvOrProp("MODEL_API_KEY");
-        String modelName = (agent.getModelName() != null && !agent.getModelName().isBlank())
-                ? agent.getModelName().trim()
-                : readEnvOrProp("MODEL_ID");
-        if (baseUrl == null || apiKey == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "未配置大模型环境变量 MODEL_BASE_URL 或 MODEL_API_KEY");
-        }
-        if (modelName == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "未配置模型标识 MODEL_ID，且智能体未指定 model_name");
+        // 解析模型调用配置（未配置时在建立 SSE 前直接抛业务异常）
+        String baseUrl;
+        String apiKey;
+        String modelName;
+        String provider = agent.getModelProvider() != null ? agent.getModelProvider().trim() : "";
+        if ("deepseek".equalsIgnoreCase(provider)) {
+            String targetModel = (agent.getModelName() != null && !agent.getModelName().isBlank())
+                    ? agent.getModelName().trim()
+                    : modelCatalogService.defaultModelId("deepseek");
+            ResolvedModelConfig resolved = modelCatalogService.resolveForCall("deepseek", targetModel);
+            baseUrl = resolved.baseUrl();
+            apiKey = resolved.apiKey();
+            modelName = resolved.modelId();
+        } else {
+            baseUrl = readEnvOrProp("MODEL_BASE_URL");
+            apiKey = readEnvOrProp("MODEL_API_KEY");
+            modelName = (agent.getModelName() != null && !agent.getModelName().isBlank())
+                    ? agent.getModelName().trim()
+                    : readEnvOrProp("MODEL_ID");
+            if (baseUrl == null || apiKey == null) {
+                throw new BusinessException(ErrorCode.MODEL_NOT_CONFIGURED,
+                        "未配置大模型环境变量 MODEL_BASE_URL 或 MODEL_API_KEY");
+            }
+            if (modelName == null) {
+                throw new BusinessException(ErrorCode.MODEL_NOT_CONFIGURED,
+                        "未配置模型标识 MODEL_ID，且智能体未指定 model_name");
+            }
         }
 
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);

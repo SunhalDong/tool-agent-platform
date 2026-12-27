@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { getCurrentUserId } from '@/utils/agent'
+import { getAgentDetail, getAgentPage, type AgentListVO } from '@/api/agent'
 import {
   createConversation,
   deleteConversation,
@@ -19,15 +20,81 @@ import {
   type MessageVO,
 } from '@/api/conversation'
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 100
 const route = useRoute()
+const router = useRouter()
 
-function presetAgentId(): number | null {
+const scopedAgentId = computed<number | null>(() => {
   const raw = route.query.agentId
   const value = Array.isArray(raw) ? raw[0] : raw
   if (typeof value !== 'string' || !value.trim()) return null
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+})
+const scopedAgentName = ref<string>('')
+const agentList = ref<AgentListVO[]>([])
+const collapsedAgentIds = ref<Set<number>>(new Set())
+const createTargetAgentId = ref<number | null>(null)
+
+const agentNameMap = computed<Map<number, string>>(() => {
+  const map = new Map<number, string>()
+  for (const agent of agentList.value) {
+    map.set(agent.id, agent.name)
+  }
+  if (scopedAgentId.value !== null && scopedAgentName.value) {
+    map.set(scopedAgentId.value, scopedAgentName.value)
+  }
+  return map
+})
+
+interface AgentConversationGroup {
+  agentId: number
+  agentName: string
+  conversations: ConversationVO[]
+}
+
+const groupedConversations = computed<AgentConversationGroup[]>(() => {
+  const map = new Map<number, ConversationVO[]>()
+  for (const conv of conversations.value) {
+    const list = map.get(conv.agentId)
+    if (list) {
+      list.push(conv)
+    } else {
+      map.set(conv.agentId, [conv])
+    }
+  }
+  // 无搜索关键字时，把没有对话的 Agent 也列出来，方便按 Agent 查看或直接新建
+  if (!keyword.value.trim()) {
+    for (const agent of agentList.value) {
+      if (!map.has(agent.id)) {
+        map.set(agent.id, [])
+      }
+    }
+  }
+  const targetId = scopedAgentId.value
+  if (targetId !== null && !map.has(targetId)) {
+    map.set(targetId, [])
+  }
+  const groups = Array.from(map.entries()).map(([agentId, list]) => ({
+    agentId,
+    agentName: agentNameMap.value.get(agentId) || `智能体 #${agentId}`,
+    conversations: list,
+  }))
+  // 从某个 Agent 点“进入对话”进来时，把该 Agent 分组置顶，页面结构与直接进对话管理完全一致
+  if (targetId !== null) {
+    groups.sort((a, b) => (a.agentId === targetId ? -1 : b.agentId === targetId ? 1 : 0))
+  }
+  return groups
+})
+
+function toggleAgentGroup(agentId: number) {
+  const next = new Set(collapsedAgentIds.value)
+  if (next.has(agentId)) {
+    next.delete(agentId)
+  } else {
+    next.add(agentId)
+  }
+  collapsedAgentIds.value = next
 }
 
 const TOOL_STATUS_MAP: Record<number, { text: string; type: 'primary' | 'success' | 'danger' }> = {
@@ -42,7 +109,6 @@ const listLoading = ref(false)
 const page = ref(1)
 const total = ref(0)
 const keyword = ref('')
-const filterUserId = ref<number | undefined>(undefined)
 
 // 当前会话与消息状态
 const activeId = ref<number | null>(null)
@@ -62,12 +128,12 @@ const createVisible = ref(false)
 const createSubmitting = ref(false)
 const createFormRef = ref<FormInstance>()
 const createForm = reactive({
-  agentId: 1,
+  agentId: undefined as number | undefined,
   userId: getCurrentUserId(),
   title: '',
 })
 const createRules: FormRules = {
-  agentId: [{ required: true, message: '请输入 agentId', trigger: 'blur' }],
+  agentId: [{ required: true, message: '请选择智能体', trigger: 'change' }],
   title: [{ max: 200, message: '标题长度不能超过 200', trigger: 'blur' }],
 }
 
@@ -108,23 +174,52 @@ async function scrollToBottom() {
 }
 
 // 查询会话列表
-async function fetchConversations(targetPage = page.value) {
+async function fetchConversations(targetPage = page.value): Promise<ConversationVO[]> {
   listLoading.value = true
   try {
     const res = await listConversations({
       page: targetPage,
       size: PAGE_SIZE,
       keyword: keyword.value.trim() || undefined,
-      userId: filterUserId.value,
+      userId: getCurrentUserId(),
     })
-    conversations.value = res?.records || []
+    const records = res?.records || []
+    conversations.value = records
     total.value = res?.total || 0
     page.value = res?.current || targetPage
+    return records
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '加载会话列表失败')
+    return []
   } finally {
     listLoading.value = false
   }
+}
+
+async function loadAgentList() {
+  try {
+    const res = await getAgentPage({ page: 1, size: 100 })
+    agentList.value = res?.records || []
+  } catch {
+    agentList.value = []
+  }
+}
+
+async function loadScopedAgentInfo(agentId: number | null) {
+  if (!agentId) {
+    scopedAgentName.value = ''
+    return
+  }
+  try {
+    const agent = await getAgentDetail(agentId)
+    scopedAgentName.value = agent?.name || ''
+  } catch {
+    scopedAgentName.value = ''
+  }
+}
+
+function clearAgentScope() {
+  router.push({ path: '/conversation' })
 }
 
 // 查询会话详情 + 历史消息
@@ -169,8 +264,11 @@ function handleToggleIncludeTool(val: string | number | boolean) {
   }
 }
 
-function openCreateDialog() {
-  createForm.agentId = presetAgentId() ?? 1
+function openCreateDialog(targetAgentId?: number) {
+  const lockedAgentId =
+    typeof targetAgentId === 'number' && targetAgentId > 0 ? targetAgentId : scopedAgentId.value
+  createTargetAgentId.value = lockedAgentId
+  createForm.agentId = lockedAgentId ?? agentList.value[0]?.id
   createForm.userId = getCurrentUserId()
   createForm.title = ''
   createVisible.value = true
@@ -184,10 +282,15 @@ async function handleCreateSubmit() {
   } catch {
     return
   }
+  const agentIdToUse = createTargetAgentId.value ?? createForm.agentId
+  if (!agentIdToUse) {
+    ElMessage.warning('请先选择一个智能体')
+    return
+  }
   createSubmitting.value = true
   try {
     const created = await createConversation({
-      agentId: createForm.agentId,
+      agentId: agentIdToUse,
       userId: createForm.userId,
       title: createForm.title.trim() || undefined,
     })
@@ -397,11 +500,40 @@ function handleEnterKey(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
-  fetchConversations(1)
-  if (presetAgentId() !== null) {
-    openCreateDialog()
+async function initForCurrentScope() {
+  const agentId = scopedAgentId.value
+  activeId.value = null
+  detail.value = null
+  messages.value = []
+  await Promise.all([loadAgentList(), loadScopedAgentInfo(agentId), fetchConversations(1)])
+  if (agentId !== null) {
+    // 只展开当前点击进入的 Agent 分组，其余分组默认折叠，界面与对话管理保持一致
+    const collapsed = new Set<number>()
+    for (const group of groupedConversations.value) {
+      if (group.agentId !== agentId) {
+        collapsed.add(group.agentId)
+      }
+    }
+    collapsedAgentIds.value = collapsed
+
+    const agentConvs = conversations.value.filter((c) => c.agentId === agentId)
+    if (agentConvs.length > 0 && agentConvs[0]) {
+      activeId.value = agentConvs[0].id
+      await fetchActiveConversation(agentConvs[0].id, includeTool.value)
+    } else {
+      openCreateDialog(agentId)
+    }
+  } else {
+    collapsedAgentIds.value = new Set()
   }
+}
+
+watch(scopedAgentId, () => {
+  initForCurrentScope()
+})
+
+onMounted(() => {
+  initForCurrentScope()
 })
 </script>
 
@@ -410,7 +542,15 @@ onMounted(() => {
     <!-- 左侧会话列表 -->
     <aside class="conversation-sidebar">
       <div class="sidebar-top">
-        <el-button type="primary" style="width: 100%" @click="openCreateDialog">
+        <div v-if="scopedAgentId !== null" class="scoped-agent-bar">
+          <span class="scoped-agent-name">
+            当前智能体：{{ scopedAgentName || `#${scopedAgentId}` }}
+          </span>
+          <el-button text size="small" type="primary" @click="clearAgentScope">
+            查看全部
+          </el-button>
+        </div>
+        <el-button type="primary" style="width: 100%" @click="openCreateDialog()">
           ＋ 新建会话
         </el-button>
         <div class="sidebar-filters">
@@ -422,48 +562,76 @@ onMounted(() => {
             @keyup.enter="fetchConversations(1)"
             @clear="fetchConversations(1)"
           />
-          <el-input-number
-            v-model="filterUserId"
-            size="small"
-            :min="1"
-            :controls="false"
-            placeholder="userId"
-            style="width: 86px"
-            @change="fetchConversations(1)"
-          />
         </div>
       </div>
 
       <div v-loading="listLoading" class="sidebar-list">
-        <el-empty v-if="conversations.length === 0" description="暂无会话" :image-size="60" />
+        <!-- 统一按 Agent 分组展示各自对应的对话 -->
+        <el-empty
+          v-if="groupedConversations.length === 0"
+          description="暂无智能体或会话"
+          :image-size="60"
+        />
         <div
-          v-for="conv in conversations"
-          :key="conv.id"
-          class="conv-item"
-          :class="{ active: conv.id === activeId }"
-          @click="handleSelectConversation(conv.id)"
+          v-for="group in groupedConversations"
+          :key="group.agentId"
+          class="agent-group"
         >
-          <div class="conv-item-main">
-            <div class="conv-item-title">{{ conv.title || '未命名会话' }}</div>
-            <div class="conv-item-meta">
-              <el-tag :type="conv.status === 1 ? 'success' : 'info'" size="small">
-                {{ conv.status === 1 ? '进行中' : '已结束' }}
-              </el-tag>
-              <span>{{ formatTime(conv.updatedAt || conv.createdAt) }}</span>
+          <div
+            class="agent-group-header"
+            :class="{ focused: scopedAgentId === group.agentId }"
+            @click="toggleAgentGroup(group.agentId)"
+          >
+            <div class="agent-group-left">
+              <span class="agent-group-arrow">
+                {{ collapsedAgentIds.has(group.agentId) ? '▸' : '▾' }}
+              </span>
+              <span class="agent-group-name">{{ group.agentName }}</span>
+              <span class="agent-group-count">{{ group.conversations.length }}</span>
             </div>
-          </div>
-          <div class="conv-item-actions" @click.stop>
             <el-button
               text
               size="small"
               type="primary"
-              @click="openRenameDialog(conv.id, conv.title)"
+              @click.stop="openCreateDialog(group.agentId)"
             >
-              重命名
+              ＋ 新建
             </el-button>
-            <el-button text size="small" type="danger" @click="handleDelete(conv.id)">
-              删除
-            </el-button>
+          </div>
+          <div v-show="!collapsedAgentIds.has(group.agentId)" class="agent-group-body">
+            <div v-if="group.conversations.length === 0" class="agent-group-empty">
+              暂无对话
+            </div>
+            <div
+              v-for="conv in group.conversations"
+              :key="conv.id"
+              class="conv-item"
+              :class="{ active: conv.id === activeId }"
+              @click="handleSelectConversation(conv.id)"
+            >
+              <div class="conv-item-main">
+                <div class="conv-item-title">{{ conv.title || '未命名会话' }}</div>
+                <div class="conv-item-meta">
+                  <el-tag :type="conv.status === 1 ? 'success' : 'info'" size="small">
+                    {{ conv.status === 1 ? '进行中' : '已结束' }}
+                  </el-tag>
+                  <span>{{ formatTime(conv.updatedAt || conv.createdAt) }}</span>
+                </div>
+              </div>
+              <div class="conv-item-actions" @click.stop>
+                <el-button
+                  text
+                  size="small"
+                  type="primary"
+                  @click="openRenameDialog(conv.id, conv.title)"
+                >
+                  重命名
+                </el-button>
+                <el-button text size="small" type="danger" @click="handleDelete(conv.id)">
+                  删除
+                </el-button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -662,8 +830,20 @@ onMounted(() => {
     <!-- 新建会话弹窗 -->
     <el-dialog v-model="createVisible" title="新建会话" width="420px">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-position="top">
-        <el-form-item label="智能体 ID（agentId）" prop="agentId">
-          <el-input-number v-model="createForm.agentId" :min="1" style="width: 100%" />
+        <el-form-item v-if="createTargetAgentId === null" label="选择智能体" prop="agentId">
+          <el-select
+            v-model="createForm.agentId"
+            placeholder="请选择智能体"
+            style="width: 100%"
+            filterable
+          >
+            <el-option
+              v-for="agent in agentList"
+              :key="agent.id"
+              :label="agent.name"
+              :value="agent.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="会话标题（可选）" prop="title">
           <el-input v-model="createForm.title" placeholder="不填默认为“新对话”" />
@@ -721,6 +901,96 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.scoped-agent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #ecf5ff;
+  border: 1px solid #c6e2ff;
+  font-size: 12px;
+  color: #303133;
+}
+
+.scoped-agent-name {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-group {
+  margin-bottom: 10px;
+}
+
+.agent-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #eef2f8;
+  cursor: pointer;
+  user-select: none;
+}
+
+.agent-group-header:hover {
+  background: #e4ebf6;
+}
+
+.agent-group-header.focused {
+  background: #ecf5ff;
+  border: 1px solid #b3d8ff;
+}
+
+.agent-group-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-group-arrow {
+  font-size: 12px;
+  color: #606266;
+  width: 12px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.agent-group-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-group-count {
+  font-size: 11px;
+  color: #606266;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 0 6px;
+  line-height: 18px;
+  flex-shrink: 0;
+}
+
+.agent-group-body {
+  padding: 4px 0 0 8px;
+}
+
+.agent-group-empty {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #909399;
 }
 
 .sidebar-filters {

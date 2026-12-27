@@ -62,7 +62,7 @@ function resolveRedirect(): string {
   if (typeof value === 'string' && value.startsWith('/') && value !== '/login') {
     return value
   }
-  return '/conversation'
+  return '/agents'
 }
 
 async function handleSubmit() {

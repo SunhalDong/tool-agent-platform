@@ -12,7 +12,7 @@ const router = createRouter({
     },
     {
       path: '/',
-      redirect: '/conversation',
+      redirect: '/agents',
     },
     {
       path: '/agents',
@@ -98,7 +98,7 @@ router.beforeEach((to) => {
   const auth = useAuthStore()
   if (to.meta.public) {
     if (to.path === '/login' && auth.isLoggedIn) {
-      return { path: '/conversation' }
+      return { path: '/agents' }
     }
     return true
   }
