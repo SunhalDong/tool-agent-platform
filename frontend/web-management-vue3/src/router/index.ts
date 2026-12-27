@@ -67,6 +67,26 @@ const router = createRouter({
       path: '/:pathMatch(.*)*',
       redirect: '/agents',
     },
+    {
+      path: '/skill',
+      name: 'SkillList',
+      component: () => import('@/views/skill/SkillList.vue')
+    },
+    {
+      path: '/skill/create',
+      name: 'SkillCreate',
+      component: () => import('@/views/skill/SkillEdit.vue')
+    },
+    {
+      path: '/skill/:id/edit',
+      name: 'SkillEdit',
+      component: () => import('@/views/skill/SkillEdit.vue')
+    },
+    {
+      path: '/skill/import',
+      name: 'SkillImport',
+      component: () => import('@/views/skill/SkillImport.vue')
+    }
   ],
 })
 
