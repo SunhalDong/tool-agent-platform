@@ -24,11 +24,21 @@ export interface ConversationVO {
   updatedAt?: string
 }
 
+export interface ActiveSkillVO {
+  skillId: number
+  name: string
+  description?: string | null
+  version?: string
+  enabled?: number
+  sortOrder?: number
+}
+
 export interface ConversationDetailVO extends ConversationVO {
   agentName?: string | null
   agentAvatar?: string | null
   openingMessage?: string | null
   suggestedQuestions?: string[]
+  activeSkills?: ActiveSkillVO[]
 }
 
 export interface MessageVO {
@@ -75,7 +85,11 @@ export interface MessageListParams {
 }
 
 export interface StreamHandlers {
-  onStart?: (payload: { conversationId?: number; userMessageId?: number }) => void
+  onStart?: (payload: {
+    conversationId?: number
+    userMessageId?: number
+    activeSkills?: ActiveSkillVO[]
+  }) => void
   onDelta?: (payload: { content?: string }) => void
   onDone?: (payload: {
     conversationId?: number

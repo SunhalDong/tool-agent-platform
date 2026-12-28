@@ -309,15 +309,16 @@ public class AgentServiceImpl implements IAgentService {
     public void deleteAgent(Long id, Long currentUserId) {
         requireUser(currentUserId);
         AgentEntity existing = requireOwned(id, currentUserId);
-        // 删除该 Agent 名下的所有对话（message 表外键配置了 ON DELETE CASCADE，会自动级联删除历史消息）
+        // 先删除该 Agent 名下的所有对话（message 表外键配置了 ON DELETE CASCADE，会自动级联删除历史消息）
         conversationMapper.delete(new LambdaQueryWrapper<ConversationEntity>()
                 .eq(ConversationEntity::getAgentId, existing.getId()));
         recentMapper.delete(new LambdaQueryWrapper<UserAgentRecentEntity>()
                 .eq(UserAgentRecentEntity::getAgentId, existing.getId()));
-        agentMapper.update(null, new LambdaUpdateWrapper<AgentEntity>()
-                .eq(AgentEntity::getId, existing.getId())
-                .set(AgentEntity::getStatus, AgentStatus.OFFLINE)
-                .set(AgentEntity::getUpdatedBy, currentUserId));
+        entityTagMapper.delete(new LambdaQueryWrapper<EntityTagEntity>()
+                .eq(EntityTagEntity::getEntityType, EntityType.AGENT)
+                .eq(EntityTagEntity::getEntityId, existing.getId()));
+        // 物理删除 Agent（agent_mcp / agent_tool / agent_skill 通过外键 ON DELETE CASCADE 自动清理）
+        agentMapper.deleteById(existing.getId());
     }
 
     @Override

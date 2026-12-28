@@ -10,16 +10,21 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
 import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.entity.AgentEntity;
+import com.unionbigdata.teaching.entity.AgentSkillEntity;
 import com.unionbigdata.teaching.entity.ConversationEntity;
 import com.unionbigdata.teaching.entity.MessageEntity;
+import com.unionbigdata.teaching.entity.SkillEntity;
 import com.unionbigdata.teaching.entity.SysUserEntity;
 import com.unionbigdata.teaching.mapper.AgentMapper;
+import com.unionbigdata.teaching.mapper.AgentSkillMapper;
 import com.unionbigdata.teaching.mapper.ConversationMapper;
 import com.unionbigdata.teaching.mapper.MessageMapper;
+import com.unionbigdata.teaching.mapper.SkillMapper;
 import com.unionbigdata.teaching.mapper.SysUserMapper;
 import com.unionbigdata.teaching.model.ResolvedModelConfig;
 import com.unionbigdata.teaching.service.IConversationService;
 import com.unionbigdata.teaching.service.IModelCatalogService;
+import com.unionbigdata.teaching.vo.AgentSkillBindingVO;
 import com.unionbigdata.teaching.vo.ChatRequestVO;
 import com.unionbigdata.teaching.vo.ConversationCreateVO;
 import com.unionbigdata.teaching.vo.ConversationDetailVO;
@@ -55,6 +60,8 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 对话管理服务实现。
@@ -69,6 +76,8 @@ public class ConversationServiceImpl implements IConversationService {
     private final ConversationMapper conversationMapper;
     private final MessageMapper messageMapper;
     private final AgentMapper agentMapper;
+    private final AgentSkillMapper agentSkillMapper;
+    private final SkillMapper skillMapper;
     private final SysUserMapper sysUserMapper;
     private final IModelCatalogService modelCatalogService;
     private final ObjectMapper objectMapper;
@@ -79,12 +88,16 @@ public class ConversationServiceImpl implements IConversationService {
     public ConversationServiceImpl(ConversationMapper conversationMapper,
             MessageMapper messageMapper,
             AgentMapper agentMapper,
+            AgentSkillMapper agentSkillMapper,
+            SkillMapper skillMapper,
             SysUserMapper sysUserMapper,
             IModelCatalogService modelCatalogService,
             ObjectMapper objectMapper) {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
         this.agentMapper = agentMapper;
+        this.agentSkillMapper = agentSkillMapper;
+        this.skillMapper = skillMapper;
         this.sysUserMapper = sysUserMapper;
         this.modelCatalogService = modelCatalogService;
         this.objectMapper = objectMapper;
@@ -150,6 +163,9 @@ public class ConversationServiceImpl implements IConversationService {
             detail.setAgentAvatar(agent.getAvatar());
             detail.setOpeningMessage(agent.getOpeningMessage());
             detail.setSuggestedQuestions(parseStringList(agent.getSuggestedQuestions()));
+            detail.setActiveSkills(toActiveSkillVOs(loadActiveAgentSkills(agent.getId())));
+        } else {
+            detail.setActiveSkills(Collections.emptyList());
         }
         return detail;
     }
@@ -245,8 +261,9 @@ public class ConversationServiceImpl implements IConversationService {
             messageMapper.insert(userMsg);
             generation.assistantSequence = userSeq + 1;
 
-            // 2. 组装上下文 Prompt（系统提示词 + 最近 N 轮历史消息 + 当前用户消息）
-            List<Message> promptMessages = buildPromptMessages(conversationId, agent, userSeq);
+            // 2. 加载当前生效的 Skill 并组装上下文 Prompt（系统提示词 + 生效 Skill 指令 + 最近 N 轮历史消息 + 当前用户消息）
+            List<SkillEntity> activeSkills = loadActiveAgentSkills(agent.getId());
+            List<Message> promptMessages = buildPromptMessages(conversationId, agent, activeSkills, userSeq);
             OpenAiChatOptions options = buildChatOptions(agent, modelName);
             String normalizedBaseUrl = baseUrl.replaceAll("/+$", "");
             OpenAiApi.Builder apiBuilder = OpenAiApi.builder()
@@ -263,10 +280,11 @@ public class ConversationServiceImpl implements IConversationService {
                     .defaultOptions(options)
                     .build();
 
-            // 3. 推送 start 事件
+            // 3. 推送 start 事件（附带本轮实际生效的 Skill 列表，便于前端同步展示启用/禁用后的实时状态）
             Map<String, Object> startPayload = new LinkedHashMap<>();
             startPayload.put("conversationId", conversationId);
             startPayload.put("userMessageId", userMsg.getId());
+            startPayload.put("activeSkills", toActiveSkillVOs(activeSkills));
             sendSseEvent(emitter, "start", startPayload);
 
             // 4. 订阅流式响应
@@ -362,14 +380,27 @@ public class ConversationServiceImpl implements IConversationService {
             return;
         }
         activeGenerations.remove(generation.conversationId, generation);
-        Long assistantMsgId = saveAssistantMessageIfNeeded(generation);
         int promptTokens = generation.promptTokens.get();
         int completionTokens = generation.completionTokens.get();
+        String fullContent = generation.getFullContent();
 
+        // 若模型消耗了大量 completionTokens 却未输出正文（常见于思考链触发 max_tokens 截断），明确告知前端而非静默返回空内容
+        if (fullContent.isEmpty() && completionTokens > 0) {
+            log.warn("流式对话正文为空但消耗了 completionTokens={}, conversationId={}，疑似思考阶段触达 max_tokens 上限",
+                    completionTokens, generation.conversationId);
+            Map<String, Object> errPayload = new LinkedHashMap<>();
+            errPayload.put("conversationId", generation.conversationId);
+            errPayload.put("message", "模型思考过程已达到最大输出 Token 上限（未输出正文），请在 Agent 配置中调大 max_tokens 或关闭深度思考后重试");
+            sendSseEvent(generation.emitter, "error", errPayload);
+            completeEmitterSafely(generation.emitter);
+            return;
+        }
+
+        Long assistantMsgId = saveAssistantMessageIfNeeded(generation);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("conversationId", generation.conversationId);
         payload.put("messageId", assistantMsgId);
-        payload.put("content", generation.getFullContent());
+        payload.put("content", fullContent);
         payload.put("promptTokens", promptTokens);
         payload.put("completionTokens", completionTokens);
         payload.put("tokenUsage", promptTokens + completionTokens);
@@ -433,10 +464,12 @@ public class ConversationServiceImpl implements IConversationService {
         return last == null ? 1 : last.getSequence() + 1;
     }
 
-    private List<Message> buildPromptMessages(Long conversationId, AgentEntity agent, int maxSequenceInclusive) {
+    private List<Message> buildPromptMessages(Long conversationId, AgentEntity agent,
+                                              List<SkillEntity> activeSkills, int maxSequenceInclusive) {
         List<Message> messages = new ArrayList<>();
-        if (agent.getSystemPrompt() != null && !agent.getSystemPrompt().isBlank()) {
-            messages.add(new SystemMessage(agent.getSystemPrompt()));
+        String systemPrompt = buildSystemPromptWithSkills(conversationId, agent, activeSkills);
+        if (!systemPrompt.isBlank()) {
+            messages.add(new SystemMessage(systemPrompt));
         }
         int rounds = agent.getHistoryRounds() != null ? agent.getHistoryRounds() : 10;
         // 历史轮数 * 2 + 当前刚写入的 1 条用户消息
@@ -464,7 +497,100 @@ public class ConversationServiceImpl implements IConversationService {
         return messages;
     }
 
+    private String buildSystemPromptWithSkills(Long conversationId, AgentEntity agent, List<SkillEntity> activeSkills) {
+        StringBuilder sb = new StringBuilder();
+        if (agent.getSystemPrompt() != null && !agent.getSystemPrompt().isBlank()) {
+            sb.append(agent.getSystemPrompt().trim());
+        }
+
+        if (!activeSkills.isEmpty()) {
+            log.info("对话加载已挂载技能: conversationId={}, agentId={}, skillCount={}, skills={}",
+                    conversationId, agent.getId(), activeSkills.size(),
+                    activeSkills.stream().map(SkillEntity::getName).toList());
+            if (!sb.isEmpty()) {
+                sb.append("\n\n");
+            }
+            sb.append("## 已挂载技能（Skills）\n");
+            sb.append("当用户请求符合下列技能的适用场景时，请优先严格遵循对应技能指令执行：\n");
+            for (int i = 0; i < activeSkills.size(); i++) {
+                SkillEntity skill = activeSkills.get(i);
+                sb.append("\n### ").append(i + 1).append(". ").append(skill.getName());
+                if (skill.getVersion() != null && !skill.getVersion().isBlank()) {
+                    sb.append(" (v").append(skill.getVersion().trim()).append(")");
+                }
+                sb.append('\n');
+                if (skill.getDescription() != null && !skill.getDescription().isBlank()) {
+                    sb.append("- 适用说明：").append(skill.getDescription().trim()).append('\n');
+                }
+                if (skill.getCompatibility() != null && !skill.getCompatibility().isBlank()) {
+                    sb.append("- 环境要求：").append(skill.getCompatibility().trim()).append('\n');
+                }
+                if (skill.getExample() != null && !skill.getExample().isBlank()) {
+                    sb.append("- 使用示例：").append(skill.getExample().trim()).append('\n');
+                }
+                if (skill.getContent() != null && !skill.getContent().isBlank()) {
+                    sb.append("- 技能指令：\n").append(skill.getContent().trim()).append('\n');
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private List<SkillEntity> loadActiveAgentSkills(Long agentId) {
+        List<AgentSkillEntity> bindings = agentSkillMapper.selectList(new LambdaQueryWrapper<AgentSkillEntity>()
+                .eq(AgentSkillEntity::getAgentId, agentId)
+                .eq(AgentSkillEntity::getEnabled, 1)
+                .orderByAsc(AgentSkillEntity::getSortOrder)
+                .orderByAsc(AgentSkillEntity::getId));
+        if (bindings.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> skillIds = bindings.stream()
+                .map(AgentSkillEntity::getSkillId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (skillIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        // 同时满足：Agent 绑定启用（agent_skill.enabled=1）+ Skill 全局启用（skill.status=1）+ 已发布
+        Map<Long, SkillEntity> skillMap = skillMapper.selectByIds(skillIds).stream()
+                .filter(s -> Integer.valueOf(1).equals(s.getStatus()))
+                .filter(s -> s.getPublishedVersion() != null && !s.getPublishedVersion().isBlank())
+                .collect(Collectors.toMap(SkillEntity::getId, Function.identity(), (a, b) -> a));
+
+        List<SkillEntity> ordered = new ArrayList<>();
+        for (AgentSkillEntity binding : bindings) {
+            SkillEntity skill = skillMap.get(binding.getSkillId());
+            if (skill != null) {
+                ordered.add(skill);
+            }
+        }
+        return ordered;
+    }
+
+    private List<AgentSkillBindingVO> toActiveSkillVOs(List<SkillEntity> skills) {
+        if (skills == null || skills.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<AgentSkillBindingVO> list = new ArrayList<>(skills.size());
+        for (int i = 0; i < skills.size(); i++) {
+            SkillEntity s = skills.get(i);
+            AgentSkillBindingVO vo = new AgentSkillBindingVO();
+            vo.setSkillId(s.getId());
+            vo.setName(s.getName());
+            vo.setDescription(s.getDescription());
+            vo.setVersion(s.getVersion());
+            vo.setEnabled(1);
+            vo.setSortOrder(i);
+            list.add(vo);
+        }
+        return list;
+    }
+
     private OpenAiChatOptions buildChatOptions(AgentEntity agent, String modelName) {
+        boolean deepThinking = Integer.valueOf(1).equals(agent.getDeepThinking());
+        boolean isDeepSeek = "deepseek".equalsIgnoreCase(agent.getModelProvider());
+
         OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder()
                 .model(modelName)
                 .streamUsage(true);
@@ -474,8 +600,14 @@ public class ConversationServiceImpl implements IConversationService {
         if (agent.getTopP() != null) {
             builder.topP(agent.getTopP().doubleValue());
         }
-        if (agent.getMaxTokens() != null && agent.getMaxTokens() > 0) {
-            builder.maxTokens(agent.getMaxTokens());
+        Integer maxTokens = agent.getMaxTokens();
+        if (maxTokens != null && maxTokens > 0) {
+            // 开启深度思考时思考链也会占用 max_tokens，至少保留 4096 避免思考截断导致正文为空
+            int effectiveMaxTokens = deepThinking ? Math.max(maxTokens, 4096) : maxTokens;
+            builder.maxTokens(effectiveMaxTokens);
+        }
+        if (isDeepSeek) {
+            builder.extraBody(Map.of("thinking", Map.of("type", deepThinking ? "enabled" : "disabled")));
         }
         return builder.build();
     }

@@ -26,5 +26,8 @@ public class ConversationDetailVO extends ConversationVO {
     @Schema(description = "Agent 引导问题列表")
     private List<String> suggestedQuestions;
 
+    @Schema(description = "当前实际生效的 Skill 列表（需同时满足 Agent 绑定启用、Skill 已发布且全局状态为启用）")
+    private List<AgentSkillBindingVO> activeSkills;
+
 }
 

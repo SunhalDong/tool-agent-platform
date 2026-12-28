@@ -407,9 +407,13 @@ async function handleSend(customText?: string) {
     await streamChat(convId, content, {
       signal: abortController.signal,
       onStart: (payload) => {
-        if (!payload?.userMessageId) return
-        const target = messages.value.find((m) => m.id === tempUserId)
-        if (target) target.id = payload.userMessageId
+        if (payload?.userMessageId) {
+          const target = messages.value.find((m) => m.id === tempUserId)
+          if (target) target.id = payload.userMessageId
+        }
+        if (Array.isArray(payload?.activeSkills) && detail.value) {
+          detail.value = { ...detail.value, activeSkills: payload.activeSkills }
+        }
       },
       onDelta: (payload) => {
         const delta = payload?.content || ''
@@ -668,6 +672,16 @@ onMounted(() => {
               改标题
             </el-button>
             <el-tag v-if="detail?.agentName" size="small">{{ detail.agentName }}</el-tag>
+            <el-tooltip
+              v-for="skill in detail?.activeSkills || []"
+              :key="skill.skillId"
+              :content="skill.description || `已生效技能：${skill.name}`"
+              placement="bottom"
+            >
+              <el-tag type="success" effect="plain" size="small">
+                Skill: {{ skill.name }}
+              </el-tag>
+            </el-tooltip>
             <el-tag v-if="detail?.status === 0" type="info" size="small">已结束</el-tag>
           </div>
           <div class="chat-header-right">
