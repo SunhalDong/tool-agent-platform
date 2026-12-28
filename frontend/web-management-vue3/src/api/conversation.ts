@@ -33,12 +33,24 @@ export interface ActiveSkillVO {
   sortOrder?: number
 }
 
+export interface ActiveToolVO {
+  toolId: number
+  toolCode?: string
+  name: string
+  description?: string | null
+  toolType?: string
+  mcpServerId?: number | null
+  status?: number
+  enabled?: number
+}
+
 export interface ConversationDetailVO extends ConversationVO {
   agentName?: string | null
   agentAvatar?: string | null
   openingMessage?: string | null
   suggestedQuestions?: string[]
   activeSkills?: ActiveSkillVO[]
+  activeTools?: ActiveToolVO[]
 }
 
 export interface MessageVO {
@@ -89,7 +101,10 @@ export interface StreamHandlers {
     conversationId?: number
     userMessageId?: number
     activeSkills?: ActiveSkillVO[]
+    activeTools?: ActiveToolVO[]
   }) => void
+  onToolCall?: (payload: MessageVO) => void
+  onToolResult?: (payload: MessageVO) => void
   onDelta?: (payload: { content?: string }) => void
   onDone?: (payload: {
     conversationId?: number
@@ -297,6 +312,8 @@ export async function streamChat(
     }
 
     if (eventName === 'start') handlers.onStart?.(payload as Parameters<NonNullable<StreamHandlers['onStart']>>[0])
+    else if (eventName === 'tool_call') handlers.onToolCall?.(payload as MessageVO)
+    else if (eventName === 'tool_result') handlers.onToolResult?.(payload as MessageVO)
     else if (eventName === 'delta') handlers.onDelta?.(payload as Parameters<NonNullable<StreamHandlers['onDelta']>>[0])
     else if (eventName === 'done') handlers.onDone?.(payload as Parameters<NonNullable<StreamHandlers['onDone']>>[0])
     else if (eventName === 'stopped') handlers.onStopped?.(payload as Parameters<NonNullable<StreamHandlers['onStopped']>>[0])

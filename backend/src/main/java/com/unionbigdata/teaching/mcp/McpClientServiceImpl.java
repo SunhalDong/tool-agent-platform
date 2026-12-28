@@ -96,6 +96,51 @@ public class McpClientServiceImpl implements IMcpClientService {
         } catch (Throwable e) {
             log.warn("连接 MCP 服务失败，serverId={} name={}", server.getId(), server.getName(), e);
             throw new BusinessException(ErrorCode.MCP_SERVER_CONNECT_FAILED, "连接 MCP 服务失败：" + describeError(e));
+            } finally {
+            if (client != null) {
+                try {
+                    client.close();
+                } catch (Exception e) {
+                    log.debug("关闭 MCP 客户端失败", e);
+                }
+            }
+        }
+    }
+
+    @Override
+    public String callTool(McpServerEntity server, String toolName, Map<String, Object> arguments) {
+        if (server == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "MCP 服务不存在");
+        }
+        if (isBlank(toolName)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "MCP 工具名称不能为空");
+        }
+        int timeoutSeconds = server.getTimeoutSeconds() == null || server.getTimeoutSeconds() <= 0
+                ? 30 : server.getTimeoutSeconds();
+        McpSyncClient client = null;
+        try {
+            McpClientTransport transport = buildTransport(server, timeoutSeconds);
+            client = McpClient.sync(transport)
+                    .clientInfo(new McpSchema.Implementation("agent-platform", "1.0.0"))
+                    .requestTimeout(Duration.ofSeconds(timeoutSeconds))
+                    .initializationTimeout(Duration.ofSeconds(timeoutSeconds))
+                    .build();
+            client.initialize();
+
+            Map<String, Object> safeArgs = arguments == null ? Map.of() : arguments;
+            McpSchema.CallToolResult result = client.callTool(
+                    new McpSchema.CallToolRequest(toolName.trim(), safeArgs));
+            String output = extractCallToolOutput(result);
+            if (result != null && Boolean.TRUE.equals(result.isError())) {
+                throw new BusinessException(ErrorCode.TOOL_EXECUTION_FAILED,
+                        output.isBlank() ? "MCP 工具返回执行错误" : output);
+            }
+            return output;
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Throwable e) {
+            log.warn("调用 MCP 工具失败，serverId={} name={} tool={}", server.getId(), server.getName(), toolName, e);
+            throw new BusinessException(ErrorCode.TOOL_EXECUTION_FAILED, "调用 MCP 工具失败：" + describeError(e));
         } finally {
             if (client != null) {
                 try {
@@ -105,6 +150,37 @@ public class McpClientServiceImpl implements IMcpClientService {
                 }
             }
         }
+    }
+
+    private String extractCallToolOutput(McpSchema.CallToolResult result) {
+        if (result == null) {
+            return "";
+        }
+        if (result.content() != null && !result.content().isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (McpSchema.Content item : result.content()) {
+                if (item instanceof McpSchema.TextContent tc && tc.text() != null) {
+                    parts.add(tc.text());
+                } else if (item != null) {
+                    try {
+                        parts.add(objectMapper.writeValueAsString(item));
+                    } catch (Exception e) {
+                        parts.add(item.toString());
+                    }
+                }
+            }
+            if (!parts.isEmpty()) {
+                return String.join("\n", parts);
+            }
+        }
+        if (result.structuredContent() != null) {
+            try {
+                return objectMapper.writeValueAsString(result.structuredContent());
+            } catch (Exception e) {
+                return result.structuredContent().toString();
+            }
+        }
+        return "";
     }
 
     /** 按传输方式构建 MCP 客户端传输层。 */

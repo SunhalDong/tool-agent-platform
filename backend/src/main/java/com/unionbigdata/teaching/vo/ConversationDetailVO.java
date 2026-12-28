@@ -29,5 +29,8 @@ public class ConversationDetailVO extends ConversationVO {
     @Schema(description = "当前实际生效的 Skill 列表（需同时满足 Agent 绑定启用、Skill 已发布且全局状态为启用）")
     private List<AgentSkillBindingVO> activeSkills;
 
+    @Schema(description = "当前实际生效的 MCP 工具列表（需同时满足挂载 MCP 服务启用、工具白名单启用且工具全局启用）")
+    private List<AgentToolBindingVO> activeTools;
+
 }
 

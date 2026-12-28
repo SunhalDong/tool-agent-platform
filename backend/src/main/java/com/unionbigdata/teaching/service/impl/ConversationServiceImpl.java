@@ -10,21 +10,31 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
 import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.entity.AgentEntity;
+import com.unionbigdata.teaching.entity.AgentMcpEntity;
 import com.unionbigdata.teaching.entity.AgentSkillEntity;
+import com.unionbigdata.teaching.entity.AgentToolEntity;
 import com.unionbigdata.teaching.entity.ConversationEntity;
+import com.unionbigdata.teaching.entity.McpServerEntity;
 import com.unionbigdata.teaching.entity.MessageEntity;
 import com.unionbigdata.teaching.entity.SkillEntity;
 import com.unionbigdata.teaching.entity.SysUserEntity;
+import com.unionbigdata.teaching.entity.ToolEntity;
 import com.unionbigdata.teaching.mapper.AgentMapper;
+import com.unionbigdata.teaching.mapper.AgentMcpMapper;
 import com.unionbigdata.teaching.mapper.AgentSkillMapper;
+import com.unionbigdata.teaching.mapper.AgentToolMapper;
 import com.unionbigdata.teaching.mapper.ConversationMapper;
+import com.unionbigdata.teaching.mapper.McpServerMapper;
 import com.unionbigdata.teaching.mapper.MessageMapper;
 import com.unionbigdata.teaching.mapper.SkillMapper;
 import com.unionbigdata.teaching.mapper.SysUserMapper;
+import com.unionbigdata.teaching.mapper.ToolMapper;
+import com.unionbigdata.teaching.mcp.IMcpClientService;
 import com.unionbigdata.teaching.model.ResolvedModelConfig;
 import com.unionbigdata.teaching.service.IConversationService;
 import com.unionbigdata.teaching.service.IModelCatalogService;
 import com.unionbigdata.teaching.vo.AgentSkillBindingVO;
+import com.unionbigdata.teaching.vo.AgentToolBindingVO;
 import com.unionbigdata.teaching.vo.ChatRequestVO;
 import com.unionbigdata.teaching.vo.ConversationCreateVO;
 import com.unionbigdata.teaching.vo.ConversationDetailVO;
@@ -44,6 +54,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,10 +65,13 @@ import reactor.core.Disposable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -72,12 +87,18 @@ public class ConversationServiceImpl implements IConversationService {
     private static final Logger log = LoggerFactory.getLogger(ConversationServiceImpl.class);
     private static final String DEFAULT_TITLE = "新对话";
     private static final long SSE_TIMEOUT_MS = 5 * 60 * 1000L;
+    private static final int MAX_TOOL_CALLS_PER_TURN = 8;
 
     private final ConversationMapper conversationMapper;
     private final MessageMapper messageMapper;
     private final AgentMapper agentMapper;
     private final AgentSkillMapper agentSkillMapper;
     private final SkillMapper skillMapper;
+    private final AgentMcpMapper agentMcpMapper;
+    private final AgentToolMapper agentToolMapper;
+    private final McpServerMapper mcpServerMapper;
+    private final ToolMapper toolMapper;
+    private final IMcpClientService mcpClientService;
     private final SysUserMapper sysUserMapper;
     private final IModelCatalogService modelCatalogService;
     private final ObjectMapper objectMapper;
@@ -90,6 +111,11 @@ public class ConversationServiceImpl implements IConversationService {
             AgentMapper agentMapper,
             AgentSkillMapper agentSkillMapper,
             SkillMapper skillMapper,
+            AgentMcpMapper agentMcpMapper,
+            AgentToolMapper agentToolMapper,
+            McpServerMapper mcpServerMapper,
+            ToolMapper toolMapper,
+            IMcpClientService mcpClientService,
             SysUserMapper sysUserMapper,
             IModelCatalogService modelCatalogService,
             ObjectMapper objectMapper) {
@@ -98,6 +124,11 @@ public class ConversationServiceImpl implements IConversationService {
         this.agentMapper = agentMapper;
         this.agentSkillMapper = agentSkillMapper;
         this.skillMapper = skillMapper;
+        this.agentMcpMapper = agentMcpMapper;
+        this.agentToolMapper = agentToolMapper;
+        this.mcpServerMapper = mcpServerMapper;
+        this.toolMapper = toolMapper;
+        this.mcpClientService = mcpClientService;
         this.sysUserMapper = sysUserMapper;
         this.modelCatalogService = modelCatalogService;
         this.objectMapper = objectMapper;
@@ -164,8 +195,10 @@ public class ConversationServiceImpl implements IConversationService {
             detail.setOpeningMessage(agent.getOpeningMessage());
             detail.setSuggestedQuestions(parseStringList(agent.getSuggestedQuestions()));
             detail.setActiveSkills(toActiveSkillVOs(loadActiveAgentSkills(agent.getId())));
+            detail.setActiveTools(toActiveToolVOs(loadActiveMcpTools(agent.getId())));
         } else {
             detail.setActiveSkills(Collections.emptyList());
+            detail.setActiveTools(Collections.emptyList());
         }
         return detail;
     }
@@ -259,12 +292,20 @@ public class ConversationServiceImpl implements IConversationService {
             userMsg.setPromptTokens(0);
             userMsg.setCompletionTokens(0);
             messageMapper.insert(userMsg);
-            generation.assistantSequence = userSeq + 1;
+            generation.nextSequence.set(userSeq + 1);
 
-            // 2. 加载当前生效的 Skill 并组装上下文 Prompt（系统提示词 + 生效 Skill 指令 + 最近 N 轮历史消息 + 当前用户消息）
+            // 2. 加载当前生效的 Skill 与 MCP 工具并组装上下文 Prompt
             List<SkillEntity> activeSkills = loadActiveAgentSkills(agent.getId());
+            List<BoundMcpTool> activeMcpTools = loadActiveMcpTools(agent.getId());
+            List<ToolCallback> toolCallbacks = buildMcpToolCallbacks(activeMcpTools, generation);
+            if (!activeMcpTools.isEmpty()) {
+                log.info("对话加载已授权 MCP 工具: conversationId={}, agentId={}, toolCount={}, tools={}",
+                        conversationId, agent.getId(), activeMcpTools.size(),
+                        activeMcpTools.stream().map(bt -> bt.tool().getName()).toList());
+            }
+
             List<Message> promptMessages = buildPromptMessages(conversationId, agent, activeSkills, userSeq);
-            OpenAiChatOptions options = buildChatOptions(agent, modelName);
+            OpenAiChatOptions options = buildChatOptions(agent, modelName, toolCallbacks);
             String normalizedBaseUrl = baseUrl.replaceAll("/+$", "");
             OpenAiApi.Builder apiBuilder = OpenAiApi.builder()
                     .baseUrl(normalizedBaseUrl)
@@ -280,11 +321,12 @@ public class ConversationServiceImpl implements IConversationService {
                     .defaultOptions(options)
                     .build();
 
-            // 3. 推送 start 事件（附带本轮实际生效的 Skill 列表，便于前端同步展示启用/禁用后的实时状态）
+            // 3. 推送 start 事件（附带本轮实际生效的 Skill 与 MCP 工具列表）
             Map<String, Object> startPayload = new LinkedHashMap<>();
             startPayload.put("conversationId", conversationId);
             startPayload.put("userMessageId", userMsg.getId());
             startPayload.put("activeSkills", toActiveSkillVOs(activeSkills));
+            startPayload.put("activeTools", toActiveToolVOs(activeMcpTools));
             sendSseEvent(emitter, "start", startPayload);
 
             // 4. 订阅流式响应
@@ -445,7 +487,7 @@ public class ConversationServiceImpl implements IConversationService {
         }
         MessageEntity assistantMsg = new MessageEntity();
         assistantMsg.setConversationId(generation.conversationId);
-        assistantMsg.setSequence(generation.assistantSequence);
+        assistantMsg.setSequence(generation.nextSequence.getAndIncrement());
         assistantMsg.setRole("assistant");
         assistantMsg.setMessageType("TEXT");
         assistantMsg.setContent(content);
@@ -587,7 +629,264 @@ public class ConversationServiceImpl implements IConversationService {
         return list;
     }
 
-    private OpenAiChatOptions buildChatOptions(AgentEntity agent, String modelName) {
+    private List<BoundMcpTool> loadActiveMcpTools(Long agentId) {
+        // 1. 挂载关系看 agent_mcp，且服务必须 mcp_server.status = 1
+        List<AgentMcpEntity> mcpLinks = agentMcpMapper.selectList(new LambdaQueryWrapper<AgentMcpEntity>()
+                .eq(AgentMcpEntity::getAgentId, agentId));
+        if (mcpLinks.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> serverIds = mcpLinks.stream()
+                .map(AgentMcpEntity::getMcpServerId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (serverIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, McpServerEntity> activeServers = mcpServerMapper.selectByIds(serverIds).stream()
+                .filter(s -> Integer.valueOf(1).equals(s.getStatus()))
+                .collect(Collectors.toMap(McpServerEntity::getId, Function.identity(), (a, b) -> a));
+        if (activeServers.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 2. 授权看 agent_tool 白名单（enabled = 1）
+        List<AgentToolEntity> authLinks = agentToolMapper.selectList(new LambdaQueryWrapper<AgentToolEntity>()
+                .eq(AgentToolEntity::getAgentId, agentId)
+                .eq(AgentToolEntity::getEnabled, 1)
+                .orderByAsc(AgentToolEntity::getId));
+        if (authLinks.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> toolIds = authLinks.stream()
+                .map(AgentToolEntity::getToolId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (toolIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 3. 工具必须全局启用（tool.status = 1）且归属于已挂载的启用 MCP 服务
+        Map<Long, ToolEntity> activeTools = toolMapper.selectByIds(toolIds).stream()
+                .filter(t -> Integer.valueOf(1).equals(t.getStatus()))
+                .filter(t -> "MCP".equalsIgnoreCase(t.getToolType()))
+                .filter(t -> t.getMcpServerId() != null && activeServers.containsKey(t.getMcpServerId()))
+                .collect(Collectors.toMap(ToolEntity::getId, Function.identity(), (a, b) -> a));
+
+        List<BoundMcpTool> result = new ArrayList<>();
+        for (AgentToolEntity link : authLinks) {
+            ToolEntity tool = activeTools.get(link.getToolId());
+            if (tool != null) {
+                McpServerEntity server = activeServers.get(tool.getMcpServerId());
+                if (server != null) {
+                    result.add(new BoundMcpTool(tool, server));
+                }
+            }
+        }
+        return result;
+    }
+
+    private List<AgentToolBindingVO> toActiveToolVOs(List<BoundMcpTool> boundTools) {
+        if (boundTools == null || boundTools.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<AgentToolBindingVO> list = new ArrayList<>(boundTools.size());
+        for (BoundMcpTool bt : boundTools) {
+            ToolEntity t = bt.tool();
+            AgentToolBindingVO vo = new AgentToolBindingVO();
+            vo.setToolId(t.getId());
+            vo.setToolCode(t.getToolCode());
+            vo.setName(t.getName());
+            vo.setDescription(t.getDescription());
+            vo.setToolType(t.getToolType());
+            vo.setMcpServerId(t.getMcpServerId());
+            vo.setStatus(t.getStatus());
+            vo.setEnabled(1);
+            list.add(vo);
+        }
+        return list;
+    }
+
+    private List<ToolCallback> buildMcpToolCallbacks(List<BoundMcpTool> boundTools, ActiveGeneration generation) {
+        if (boundTools == null || boundTools.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ToolCallback> callbacks = new ArrayList<>(boundTools.size());
+        Set<String> usedNames = new HashSet<>();
+        for (BoundMcpTool bt : boundTools) {
+            ToolEntity tool = bt.tool();
+            McpServerEntity server = bt.server();
+            String mcpToolName = resolveMcpProtocolToolName(tool);
+            String llmToolName = buildUniqueLlmToolName(mcpToolName, tool.getId(), usedNames);
+            String description = (tool.getDescription() != null && !tool.getDescription().isBlank())
+                    ? tool.getDescription().trim()
+                    : mcpToolName;
+            String inputSchema = normalizeInputSchema(tool.getInputSchema());
+
+            ToolDefinition definition = ToolDefinition.builder()
+                    .name(llmToolName)
+                    .description(description)
+                    .inputSchema(inputSchema)
+                    .build();
+
+            callbacks.add(new ToolCallback() {
+                @Override
+                public ToolDefinition getToolDefinition() {
+                    return definition;
+                }
+
+                @Override
+                public String call(String toolInput) {
+                    return executeMcpToolCall(generation, server, tool, mcpToolName, toolInput);
+                }
+            });
+        }
+        return callbacks;
+    }
+
+    private String executeMcpToolCall(ActiveGeneration generation,
+                                      McpServerEntity server,
+                                      ToolEntity tool,
+                                      String mcpToolName,
+                                      String rawToolInput) {
+        if (generation.stopped.get()) {
+            return "{\"error\":\"对话已中止\"}";
+        }
+        if (generation.toolCallCount.incrementAndGet() > MAX_TOOL_CALLS_PER_TURN) {
+            return "{\"error\":\"已超出单轮最大工具调用次数限制\"}";
+        }
+
+        String toolCallId = "call_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        Map<String, Object> argsMap = parseToolArgumentsMap(rawToolInput);
+        String argsJson = toJsonOrDefault(argsMap, "{}");
+
+        // 1. 落库并推送 TOOL_CALL（执行中）
+        MessageEntity callMsg = new MessageEntity();
+        callMsg.setConversationId(generation.conversationId);
+        callMsg.setSequence(generation.nextSequence.getAndIncrement());
+        callMsg.setRole("assistant");
+        callMsg.setMessageType("TOOL_CALL");
+        callMsg.setToolCallId(toolCallId);
+        callMsg.setToolId(tool.getId());
+        callMsg.setToolName(mcpToolName);
+        callMsg.setToolArguments(argsJson);
+        callMsg.setToolStatus(0);
+        callMsg.setPromptTokens(0);
+        callMsg.setCompletionTokens(0);
+        messageMapper.insert(callMsg);
+        sendSseEvent(generation.emitter, "tool_call", toMessageVO(callMsg));
+
+        long startMs = System.currentTimeMillis();
+        String resultContent = null;
+        String errorMsg = null;
+        int finalStatus = 1;
+        try {
+            resultContent = mcpClientService.callTool(server, mcpToolName, argsMap);
+            toolMapper.update(null, new LambdaUpdateWrapper<ToolEntity>()
+                    .eq(ToolEntity::getId, tool.getId())
+                    .setSql("usage_count = usage_count + 1"));
+        } catch (Exception e) {
+            finalStatus = 2;
+            errorMsg = e.getMessage() != null ? e.getMessage() : "MCP 工具执行失败";
+            resultContent = "工具执行失败：" + errorMsg;
+            log.warn("对话调用 MCP 工具失败: conversationId={}, tool={}, err={}",
+                    generation.conversationId, mcpToolName, errorMsg);
+        }
+        long durationMs = Math.max(0L, System.currentTimeMillis() - startMs);
+
+        // 2. 更新 TOOL_CALL 终态
+        messageMapper.update(null, new LambdaUpdateWrapper<MessageEntity>()
+                .eq(MessageEntity::getId, callMsg.getId())
+                .set(MessageEntity::getToolStatus, finalStatus)
+                .set(MessageEntity::getDurationMs, durationMs)
+                .set(MessageEntity::getErrorMessage, errorMsg));
+
+        // 3. 落库并推送 TOOL_RESULT
+        MessageEntity resultMsg = new MessageEntity();
+        resultMsg.setConversationId(generation.conversationId);
+        resultMsg.setSequence(generation.nextSequence.getAndIncrement());
+        resultMsg.setRole("tool");
+        resultMsg.setMessageType("TOOL_RESULT");
+        resultMsg.setContent(resultContent);
+        resultMsg.setToolCallId(toolCallId);
+        resultMsg.setToolId(tool.getId());
+        resultMsg.setToolName(mcpToolName);
+        resultMsg.setToolStatus(finalStatus);
+        resultMsg.setErrorMessage(errorMsg);
+        resultMsg.setDurationMs(durationMs);
+        resultMsg.setPromptTokens(0);
+        resultMsg.setCompletionTokens(0);
+        messageMapper.insert(resultMsg);
+        sendSseEvent(generation.emitter, "tool_result", toMessageVO(resultMsg));
+
+        return resultContent != null ? resultContent : "";
+    }
+
+    private String resolveMcpProtocolToolName(ToolEntity tool) {
+        String code = tool.getToolCode();
+        if (code != null && tool.getMcpServerId() != null) {
+            String prefix = "mcp:" + tool.getMcpServerId() + ":";
+            if (code.length() > prefix.length() && code.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                return code.substring(prefix.length());
+            }
+        }
+        return tool.getName();
+    }
+
+    private String buildUniqueLlmToolName(String rawName, Long toolId, Set<String> usedNames) {
+        String sanitized = (rawName == null ? "mcp_tool" : rawName).replaceAll("[^a-zA-Z0-9_-]", "_");
+        if (sanitized.isBlank()) {
+            sanitized = "mcp_tool_" + toolId;
+        }
+        if (sanitized.length() > 60) {
+            sanitized = sanitized.substring(0, 60);
+        }
+        String candidate = sanitized;
+        if (usedNames.contains(candidate)) {
+            candidate = sanitized + "_" + toolId;
+        }
+        usedNames.add(candidate);
+        return candidate;
+    }
+
+    private String normalizeInputSchema(String schema) {
+        if (schema == null || schema.isBlank()) {
+            return "{\"type\":\"object\",\"properties\":{}}";
+        }
+        try {
+            JsonNode node = objectMapper.readTree(schema);
+            if (node != null && node.isObject()) {
+                return objectMapper.writeValueAsString(node);
+            }
+        } catch (Exception ignored) {
+        }
+        return "{\"type\":\"object\",\"properties\":{}}";
+    }
+
+    private Map<String, Object> parseToolArgumentsMap(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Collections.emptyMap();
+        }
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(raw, new TypeReference<>() {
+            });
+            return parsed != null ? parsed : Collections.emptyMap();
+        } catch (Exception e) {
+            return Collections.emptyMap();
+        }
+    }
+
+    private String toJsonOrDefault(Object value, String fallback) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private OpenAiChatOptions buildChatOptions(AgentEntity agent, String modelName, List<ToolCallback> toolCallbacks) {
         boolean deepThinking = Integer.valueOf(1).equals(agent.getDeepThinking());
         boolean isDeepSeek = "deepseek".equalsIgnoreCase(agent.getModelProvider());
 
@@ -608,6 +907,10 @@ public class ConversationServiceImpl implements IConversationService {
         }
         if (isDeepSeek) {
             builder.extraBody(Map.of("thinking", Map.of("type", deepThinking ? "enabled" : "disabled")));
+        }
+        if (toolCallbacks != null && !toolCallbacks.isEmpty()) {
+            builder.toolCallbacks(toolCallbacks);
+            builder.internalToolExecutionEnabled(true);
         }
         return builder.build();
     }
@@ -710,6 +1013,9 @@ public class ConversationServiceImpl implements IConversationService {
         }
     }
 
+    private record BoundMcpTool(ToolEntity tool, McpServerEntity server) {
+    }
+
     private static final class ActiveGeneration {
         private final Long conversationId;
         private final SseEmitter emitter;
@@ -718,8 +1024,9 @@ public class ConversationServiceImpl implements IConversationService {
         private final AtomicBoolean saved = new AtomicBoolean(false);
         private final AtomicInteger promptTokens = new AtomicInteger(0);
         private final AtomicInteger completionTokens = new AtomicInteger(0);
+        private final AtomicInteger nextSequence = new AtomicInteger(1);
+        private final AtomicInteger toolCallCount = new AtomicInteger(0);
         private volatile Disposable disposable;
-        private volatile int assistantSequence;
         private volatile Long savedMessageId;
 
         private ActiveGeneration(Long conversationId, SseEmitter emitter) {

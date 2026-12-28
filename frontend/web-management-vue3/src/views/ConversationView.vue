@@ -411,9 +411,43 @@ async function handleSend(customText?: string) {
           const target = messages.value.find((m) => m.id === tempUserId)
           if (target) target.id = payload.userMessageId
         }
-        if (Array.isArray(payload?.activeSkills) && detail.value) {
-          detail.value = { ...detail.value, activeSkills: payload.activeSkills }
+        if (detail.value) {
+          detail.value = {
+            ...detail.value,
+            ...(Array.isArray(payload?.activeSkills) ? { activeSkills: payload.activeSkills } : {}),
+            ...(Array.isArray(payload?.activeTools) ? { activeTools: payload.activeTools } : {}),
+          }
         }
+      },
+      onToolCall: (toolMsg) => {
+        if (!includeTool.value || !toolMsg) return
+        const idx = messages.value.findIndex((m) => m.id === tempAssistantId)
+        if (idx >= 0) {
+          messages.value.splice(idx, 0, toolMsg)
+        } else {
+          messages.value.push(toolMsg)
+        }
+        scrollToBottom()
+      },
+      onToolResult: (resultMsg) => {
+        if (!includeTool.value || !resultMsg) return
+        if (resultMsg.toolCallId) {
+          const callItem = messages.value.find(
+            (m) => m.messageType === 'TOOL_CALL' && m.toolCallId === resultMsg.toolCallId,
+          )
+          if (callItem) {
+            callItem.toolStatus = resultMsg.toolStatus
+            callItem.durationMs = resultMsg.durationMs
+            callItem.errorMessage = resultMsg.errorMessage
+          }
+        }
+        const idx = messages.value.findIndex((m) => m.id === tempAssistantId)
+        if (idx >= 0) {
+          messages.value.splice(idx, 0, resultMsg)
+        } else {
+          messages.value.push(resultMsg)
+        }
+        scrollToBottom()
       },
       onDelta: (payload) => {
         const delta = payload?.content || ''
@@ -674,12 +708,22 @@ onMounted(() => {
             <el-tag v-if="detail?.agentName" size="small">{{ detail.agentName }}</el-tag>
             <el-tooltip
               v-for="skill in detail?.activeSkills || []"
-              :key="skill.skillId"
+              :key="`skill-${skill.skillId}`"
               :content="skill.description || `已生效技能：${skill.name}`"
               placement="bottom"
             >
               <el-tag type="success" effect="plain" size="small">
                 Skill: {{ skill.name }}
+              </el-tag>
+            </el-tooltip>
+            <el-tooltip
+              v-for="tool in detail?.activeTools || []"
+              :key="`tool-${tool.toolId}`"
+              :content="tool.description || `已授权 MCP 工具：${tool.name}`"
+              placement="bottom"
+            >
+              <el-tag type="warning" effect="plain" size="small">
+                MCP: {{ tool.name }}
               </el-tag>
             </el-tooltip>
             <el-tag v-if="detail?.status === 0" type="info" size="small">已结束</el-tag>

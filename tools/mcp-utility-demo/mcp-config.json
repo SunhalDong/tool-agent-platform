@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "utility_demo": {
+      "description": "实用工具演示服务（时间、计算器、模拟天气）",
+      "command": "D:/components/nodejs/node.exe",
+      "args": ["server.js"],
+      "cwd": "d:/allcode/2026-12-24/tool-agent-platform/tools/mcp-utility-demo",
+      "env": {
+        "DEMO_ENV": "local"
+      }
+    }
+  }
+}
