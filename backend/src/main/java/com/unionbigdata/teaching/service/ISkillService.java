@@ -26,6 +26,8 @@ public interface ISkillService extends IService<SkillEntity> {
 
     void updatePublicSwitch(Long id, Integer isPublic, Long loginUserId);
 
+    void updateStatus(Long id, Integer status, Long loginUserId); //启用 or 禁用
+
     void delete(Long id, Long loginUserId);
 
     /** 获取全部标签用于筛选下拉框 */
