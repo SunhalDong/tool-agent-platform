@@ -42,6 +42,7 @@ import com.unionbigdata.teaching.mapper.AgentToolMapper;
 import com.unionbigdata.teaching.mapper.ConversationMapper;
 import com.unionbigdata.teaching.mapper.EntityTagMapper;
 import com.unionbigdata.teaching.mapper.McpServerMapper;
+import com.unionbigdata.teaching.enums.Visibility;
 import com.unionbigdata.teaching.mapper.SkillMapper;
 import com.unionbigdata.teaching.mapper.SysUserMapper;
 import com.unionbigdata.teaching.mapper.TagMapper;
@@ -611,8 +612,10 @@ public class AgentServiceImpl implements IAgentService {
         AgentOptionsVO options = new AgentOptionsVO();
 
         List<McpServerEntity> servers = mcpServerMapper.selectList(new LambdaQueryWrapper<McpServerEntity>()
-                .eq(McpServerEntity::getUserId, currentUserId)
                 .eq(McpServerEntity::getStatus, Flag.ON)
+                // 可挂载的 MCP：启用中的公开服务，或自己的服务（与 MCP 列表可见权限口径一致）
+                .and(w -> w.eq(McpServerEntity::getIsPublic, Visibility.PUBLIC.code())
+                        .or().eq(McpServerEntity::getUserId, currentUserId))
                 .orderByAsc(McpServerEntity::getId));
         LinkedHashMap<Long, McpOptionVO> mcpMap = new LinkedHashMap<>();
         for (McpServerEntity server : servers) {

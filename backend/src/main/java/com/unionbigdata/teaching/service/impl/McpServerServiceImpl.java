@@ -110,11 +110,15 @@ public class McpServerServiceImpl implements IMcpServerService {
     // ==================== 查询 ====================
 
     @Override
-    public IPage<McpServerVO> pageMcpServers(long page, long size, String keyword, String tag, Integer status, String health) {
+    public IPage<McpServerVO> pageMcpServers(long page, long size, String keyword, String tag, Integer status, String health, Long currentUserId) {
         long current = page < 1 ? 1 : page;
         long pageSize = size < 1 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        long uid = currentUserId == null ? DEFAULT_USER_ID : currentUserId;
 
         LambdaQueryWrapper<McpServerEntity> wrapper = new LambdaQueryWrapper<>();
+        // 可见范围：公开的，或自己创建的（私密仅拥有者可见；管理员私密服务普通用户看不到）
+        wrapper.and(w -> w.eq(McpServerEntity::getIsPublic, Visibility.PUBLIC.code())
+                .or().eq(McpServerEntity::getUserId, uid));
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
             wrapper.and(w -> w.like(McpServerEntity::getName, kw).or().like(McpServerEntity::getDescription, kw));
@@ -167,15 +171,15 @@ public class McpServerServiceImpl implements IMcpServerService {
     }
 
     @Override
-    public McpServerVO getMcpServer(Long id) {
-        McpServerVO vo = toVO(requireExist(id));
+    public McpServerVO getMcpServer(Long id, Long currentUserId) {
+        McpServerVO vo = toVO(requireVisible(id, currentUserId));
         fillExtra(List.of(vo));
         return vo;
     }
 
     @Override
-    public List<ToolVO> listTools(Long id) {
-        requireExist(id);
+    public List<ToolVO> listTools(Long id, Long currentUserId) {
+        requireVisible(id, currentUserId);
         List<ToolEntity> tools = toolMapper.selectList(new LambdaQueryWrapper<ToolEntity>()
                 .eq(ToolEntity::getMcpServerId, id)
                 .orderByAsc(ToolEntity::getId));
@@ -183,8 +187,28 @@ public class McpServerServiceImpl implements IMcpServerService {
     }
 
     @Override
-    public List<TagVO> listTags() {
-        return tagMapper.selectList(new LambdaQueryWrapper<TagEntity>().orderByAsc(TagEntity::getId))
+    public List<TagVO> listTags(Long currentUserId) {
+        long uid = currentUserId == null ? DEFAULT_USER_ID : currentUserId;
+        // 标签候选同样只取当前用户可见的 MCP 服务所关联的标签（避免泄露他人私密服务的标签）
+        List<McpServerEntity> visibleServers = mcpServerMapper.selectList(new LambdaQueryWrapper<McpServerEntity>()
+                .select(McpServerEntity::getId)
+                .ne(McpServerEntity::getStatus, McpServerStatus.ARCHIVED.code())
+                .and(w -> w.eq(McpServerEntity::getIsPublic, Visibility.PUBLIC.code())
+                        .or().eq(McpServerEntity::getUserId, uid)));
+        if (visibleServers.isEmpty()) {
+            return List.of();
+        }
+        List<Long> serverIds = visibleServers.stream().map(McpServerEntity::getId).toList();
+        List<EntityTagEntity> links = entityTagMapper.selectList(new LambdaQueryWrapper<EntityTagEntity>()
+                .eq(EntityTagEntity::getEntityType, EntityType.MCP_SERVER.code())
+                .in(EntityTagEntity::getEntityId, serverIds));
+        if (links.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> tagIds = links.stream().map(EntityTagEntity::getTagId).collect(Collectors.toSet());
+        return tagMapper.selectList(new LambdaQueryWrapper<TagEntity>()
+                        .in(TagEntity::getId, tagIds)
+                        .orderByAsc(TagEntity::getId))
                 .stream().map(t -> {
                     TagVO vo = new TagVO();
                     vo.setId(t.getId());
@@ -274,7 +298,7 @@ public class McpServerServiceImpl implements IMcpServerService {
     @Transactional(rollbackFor = Exception.class)
     public void updateMcpServer(Long id, McpServerSaveRequest vo, Long userId) {
         long uid = userId == null ? DEFAULT_USER_ID : userId;
-        McpServerEntity entity = requireExist(id);
+        McpServerEntity entity = requireOwner(id, uid);
         applySave(entity, vo);
         checkNameUnique(entity.getName(), entity.getUserId(), id);
         entity.setUpdatedBy(uid);
@@ -284,8 +308,8 @@ public class McpServerServiceImpl implements IMcpServerService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteMcpServer(Long id) {
-        McpServerEntity server = requireExist(id);
+    public void deleteMcpServer(Long id, Long currentUserId) {
+        McpServerEntity server = requireOwner(id, currentUserId);
 
         // v3.1 归档流程（替代物理删除，四步必须在同一事务内）：
         //   a. 删除 Agent 挂载关系
@@ -320,29 +344,29 @@ public class McpServerServiceImpl implements IMcpServerService {
     }
 
     @Override
-    public void updateStatus(Long id, Integer status) {
+    public void updateStatus(Long id, Integer status, Long currentUserId) {
         if (!McpServerStatus.isValidEnableStatus(status)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能为 0（禁用）或 1（启用）");
         }
-        McpServerEntity entity = requireExist(id);
+        McpServerEntity entity = requireOwner(id, currentUserId);
         entity.setStatus(status);
         mcpServerMapper.updateById(entity);
     }
 
     @Override
-    public void updatePublic(Long id, Integer isPublic) {
+    public void updatePublic(Long id, Integer isPublic, Long currentUserId) {
         if (!Visibility.isValid(isPublic)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "isPublic 只能为 0（私密）或 1（公开）");
         }
-        McpServerEntity entity = requireExist(id);
+        McpServerEntity entity = requireOwner(id, currentUserId);
         entity.setIsPublic(isPublic);
         mcpServerMapper.updateById(entity);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public String publishMcpServer(Long id) {
-        McpServerEntity entity = requireExist(id);
+    public String publishMcpServer(Long id, Long currentUserId) {
+        McpServerEntity entity = requireOwner(id, currentUserId);
         Long toolCount = toolMapper.selectCount(new LambdaQueryWrapper<ToolEntity>()
                 .eq(ToolEntity::getMcpServerId, id)
                 .eq(ToolEntity::getStatus, EnableStatus.ENABLED.code()));
@@ -377,8 +401,8 @@ public class McpServerServiceImpl implements IMcpServerService {
     // ==================== MCP 连接：测试 / 同步工具 ====================
 
     @Override
-    public McpTestResultVO testConnection(Long id) {
-        McpServerEntity server = requireExist(id);
+    public McpTestResultVO testConnection(Long id, Long currentUserId) {
+        McpServerEntity server = requireOwner(id, currentUserId);
         long start = System.currentTimeMillis();
         LocalDateTime now = LocalDateTime.now();
         try {
@@ -410,8 +434,8 @@ public class McpServerServiceImpl implements IMcpServerService {
     }
 
     @Override
-    public List<ToolVO> syncTools(Long id) {
-        McpServerEntity server = requireExist(id);
+    public List<ToolVO> syncTools(Long id, Long currentUserId) {
+        McpServerEntity server = requireOwner(id, currentUserId);
         List<McpToolDescriptor> remoteTools;
         try {
             remoteTools = mcpClientService.listTools(server);
@@ -487,7 +511,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         server.setLastCheckedAt(now);
         mcpServerMapper.updateById(server);
 
-        return listTools(id);
+        return listTools(id, currentUserId);
     }
 
     // ==================== 内部工具方法 ====================
@@ -709,6 +733,26 @@ public class McpServerServiceImpl implements IMcpServerService {
         McpServerEntity entity = id == null ? null : mcpServerMapper.selectById(id);
         if (entity == null || McpServerStatus.isArchived(entity.getStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "MCP 服务不存在或已归档，id=" + id);
+        }
+        return entity;
+    }
+
+    /** 可见权限：公开的或自己创建的 MCP 服务才可查看（私密仅拥有者可见；与 Skill 模块口径一致）。 */
+    private McpServerEntity requireVisible(Long id, Long currentUserId) {
+        McpServerEntity entity = requireExist(id);
+        long uid = currentUserId == null ? DEFAULT_USER_ID : currentUserId;
+        if (!Visibility.isPublic(entity.getIsPublic()) && !Objects.equals(entity.getUserId(), uid)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权查看该 MCP 服务");
+        }
+        return entity;
+    }
+
+    /** 管理权限：仅拥有者可编辑 / 启停 / 公开私密 / 删除 / 测试 / 同步 / 发布。 */
+    private McpServerEntity requireOwner(Long id, Long currentUserId) {
+        McpServerEntity entity = requireExist(id);
+        long uid = currentUserId == null ? DEFAULT_USER_ID : currentUserId;
+        if (entity.getUserId() != null && !Objects.equals(entity.getUserId(), uid)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权操作该 MCP 服务：仅拥有者可修改");
         }
         return entity;
     }
