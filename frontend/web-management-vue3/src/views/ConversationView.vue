@@ -404,6 +404,7 @@ function openCreateDialog(targetAgentId?: number) {
 }
 
 async function handleCreateSubmit() {
+  if (createSubmitting.value) return
   const form = createFormRef.value
   if (!form) return
   try {
@@ -435,6 +436,18 @@ async function handleCreateSubmit() {
   } finally {
     createSubmitting.value = false
   }
+}
+
+function handleCreateEnter(e: KeyboardEvent) {
+  if (e.isComposing) return
+  e.preventDefault()
+  handleCreateSubmit()
+}
+
+function handleRenameEnter(e: KeyboardEvent) {
+  if (e.isComposing) return
+  e.preventDefault()
+  handleRenameSubmit()
 }
 
 function openRenameDialog(id: number, currentTitle: string | null) {
@@ -1133,7 +1146,13 @@ onMounted(() => {
 
     <!-- 新建会话弹窗 -->
     <el-dialog v-model="createVisible" title="新建会话" width="420px">
-      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-position="top">
+      <el-form
+        ref="createFormRef"
+        :model="createForm"
+        :rules="createRules"
+        label-position="top"
+        @submit.prevent
+      >
         <el-form-item v-if="createTargetAgentId === null" label="选择智能体" prop="agentId">
           <el-select
             v-model="createForm.agentId"
@@ -1150,7 +1169,11 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="会话标题（可选）" prop="title">
-          <el-input v-model="createForm.title" placeholder="不填默认为“新对话”" />
+          <el-input
+            v-model="createForm.title"
+            placeholder="不填默认为“新对话”"
+            @keydown.enter="handleCreateEnter"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -1163,9 +1186,15 @@ onMounted(() => {
 
     <!-- 修改标题弹窗 -->
     <el-dialog v-model="renameVisible" title="修改会话标题" width="400px">
-      <el-form ref="renameFormRef" :model="renameForm" :rules="renameRules" label-position="top">
+      <el-form
+        ref="renameFormRef"
+        :model="renameForm"
+        :rules="renameRules"
+        label-position="top"
+        @submit.prevent
+      >
         <el-form-item label="新标题" prop="title">
-          <el-input v-model="renameForm.title" />
+          <el-input v-model="renameForm.title" @keydown.enter="handleRenameEnter" />
         </el-form-item>
       </el-form>
       <template #footer>
