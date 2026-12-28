@@ -607,5 +607,47 @@ EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
 -- =====================================================
+-- mcp_server 增量列与约束（兼容旧库；对齐 sql/migration_prd_mcp_columns.sql）
+-- MySQL 8 不支持 ADD COLUMN IF NOT EXISTS，按 information_schema 判断后再动态执行，
+-- 保证 schema.sql 幂等可重复执行，新库走 DO 0 无额外开销
+-- =====================================================
+SET @ddl := (
+    SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE mcp_server ADD COLUMN cwd VARCHAR(512) DEFAULT NULL COMMENT ''STDIO 工作目录（PRD：安装方式 JSON 配置的 cwd 字段）'' AFTER env',
+              'DO 0')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mcp_server' AND COLUMN_NAME = 'cwd'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl := (
+    SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE mcp_server ADD COLUMN is_public TINYINT NOT NULL DEFAULT 1 COMMENT ''公开/私密：0私密（仅自己可见），1公开（所有用户可见）'' AFTER status',
+              'DO 0')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mcp_server' AND COLUMN_NAME = 'is_public'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl := (
+    SELECT IF(
+        (SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mcp_server' AND COLUMN_NAME = 'is_public') > 0
+        AND COUNT(*) = 0,
+        'ALTER TABLE mcp_server ADD CONSTRAINT chk_mcp_server_public CHECK (is_public IN (0, 1))',
+        'DO 0')
+    FROM information_schema.TABLE_CONSTRAINTS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mcp_server'
+      AND CONSTRAINT_NAME = 'chk_mcp_server_public'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+-- =====================================================
 -- 初始化完成
 -- =====================================================
