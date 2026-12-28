@@ -115,7 +115,143 @@ const activeId = ref<number | null>(null)
 const detail = ref<ConversationDetailVO | null>(null)
 const messages = ref<MessageVO[]>([])
 const msgLoading = ref(false)
-const includeTool = ref(true)
+
+// 右侧独立分栏：MCP 调用轨迹与 Skill / 工具能力面板
+const inspectorOpen = ref(true)
+const inspectorTab = ref<'traces' | 'capabilities'>('traces')
+const selectedTraceTurn = ref<number | null>(null)
+
+interface ToolTraceItem {
+  key: string
+  turnIndex: number
+  toolCallId?: string | null
+  toolName: string
+  toolArguments?: unknown
+  resultContent?: string | null
+  toolStatus?: number | null
+  durationMs?: number | null
+  errorMessage?: string | null
+  createdAt?: string
+}
+
+interface AssistantToolSummary {
+  count: number
+  turnIndex: number
+  running: boolean
+  toolNames: string[]
+}
+
+const isToolMessage = (m: MessageVO) =>
+  m.messageType === 'TOOL_CALL' || m.messageType === 'TOOL_RESULT'
+
+// 中间对话区：只保留纯净问答消息（与工具调用完全分隔）
+const chatMessages = computed<MessageVO[]>(() =>
+  messages.value.filter((m) => !isToolMessage(m)),
+)
+
+// 将 TOOL_CALL 与 TOOL_RESULT 合并为按轮次分组的调用轨迹，并汇总到对应 AI 回答下方的小徽章
+const toolAnalysis = computed(() => {
+  const traces: ToolTraceItem[] = []
+  const traceByCallId = new Map<string, ToolTraceItem>()
+  const summaryByAssistantKey = new Map<string, AssistantToolSummary>()
+
+  let turnIndex = 0
+  let currentTurnCalls: ToolTraceItem[] = []
+
+  for (const msg of messages.value) {
+    if (msg.role === 'user') {
+      turnIndex += 1
+      currentTurnCalls = []
+      continue
+    }
+    if (msg.messageType === 'TOOL_CALL') {
+      const effectiveTurn = turnIndex > 0 ? turnIndex : 1
+      const item: ToolTraceItem = {
+        key: msg.toolCallId || `call-${msg.id}`,
+        turnIndex: effectiveTurn,
+        toolCallId: msg.toolCallId,
+        toolName: msg.toolName || '未知工具',
+        toolArguments: msg.toolArguments,
+        resultContent: null,
+        toolStatus: msg.toolStatus ?? 0,
+        durationMs: msg.durationMs ?? null,
+        errorMessage: msg.errorMessage ?? null,
+        createdAt: msg.createdAt,
+      }
+      traces.push(item)
+      if (msg.toolCallId) {
+        traceByCallId.set(msg.toolCallId, item)
+      }
+      currentTurnCalls.push(item)
+      continue
+    }
+    if (msg.messageType === 'TOOL_RESULT') {
+      const matched = msg.toolCallId ? traceByCallId.get(msg.toolCallId) : undefined
+      if (matched) {
+        matched.resultContent = msg.content ?? matched.resultContent
+        if (msg.toolStatus !== null && msg.toolStatus !== undefined) {
+          matched.toolStatus = msg.toolStatus
+        }
+        if (msg.durationMs !== null && msg.durationMs !== undefined) {
+          matched.durationMs = msg.durationMs
+        }
+        if (msg.errorMessage) {
+          matched.errorMessage = msg.errorMessage
+        }
+      } else {
+        const effectiveTurn = turnIndex > 0 ? turnIndex : 1
+        const orphan: ToolTraceItem = {
+          key: msg.toolCallId || `result-${msg.id}`,
+          turnIndex: effectiveTurn,
+          toolCallId: msg.toolCallId,
+          toolName: msg.toolName || '未知工具',
+          resultContent: msg.content ?? null,
+          toolStatus: msg.toolStatus ?? 1,
+          durationMs: msg.durationMs ?? null,
+          errorMessage: msg.errorMessage ?? null,
+          createdAt: msg.createdAt,
+        }
+        traces.push(orphan)
+        currentTurnCalls.push(orphan)
+      }
+      continue
+    }
+    if (msg.role === 'assistant' && currentTurnCalls.length > 0) {
+      summaryByAssistantKey.set(String(msg.id), {
+        count: currentTurnCalls.length,
+        turnIndex: turnIndex > 0 ? turnIndex : 1,
+        running: currentTurnCalls.some((t) => t.toolStatus === 0),
+        toolNames: currentTurnCalls.map((t) => t.toolName),
+      })
+      currentTurnCalls = []
+    }
+  }
+
+  return { traces, summaryByAssistantKey }
+})
+
+const toolTraces = computed<ToolTraceItem[]>(() => toolAnalysis.value.traces)
+const toolSummaryByAssistantKey = computed<Map<string, AssistantToolSummary>>(
+  () => toolAnalysis.value.summaryByAssistantKey,
+)
+
+const filteredToolTraces = computed<ToolTraceItem[]>(() => {
+  if (selectedTraceTurn.value === null) {
+    return toolTraces.value
+  }
+  return toolTraces.value.filter((t) => t.turnIndex === selectedTraceTurn.value)
+})
+
+function openTracesForTurn(turnIndex: number) {
+  inspectorOpen.value = true
+  inspectorTab.value = 'traces'
+  selectedTraceTurn.value = selectedTraceTurn.value === turnIndex ? null : turnIndex
+}
+
+function openCapabilitiesPanel() {
+  inspectorOpen.value = true
+  inspectorTab.value = 'capabilities'
+}
 
 // 输入与流式状态
 const inputValue = ref('')
@@ -222,8 +358,9 @@ function clearAgentScope() {
   router.push({ path: '/conversation' })
 }
 
-// 查询会话详情 + 历史消息
-async function fetchActiveConversation(id: number | null, showTool = includeTool.value) {
+// 查询会话详情 + 历史消息（后端仍拉取工具记录，供右侧独立分栏与回答徽章统计使用）
+async function fetchActiveConversation(id: number | null) {
+  selectedTraceTurn.value = null
   if (!id) {
     detail.value = null
     messages.value = []
@@ -233,7 +370,7 @@ async function fetchActiveConversation(id: number | null, showTool = includeTool
   try {
     const [detailRes, msgRes] = await Promise.all([
       getConversationDetail(id),
-      listMessages(id, { page: 1, size: 200, includeTool: showTool }),
+      listMessages(id, { page: 1, size: 200, includeTool: true }),
     ])
     detail.value = detailRes || null
     messages.value = msgRes?.records || []
@@ -253,15 +390,7 @@ function handleSelectConversation(id: number) {
     return
   }
   activeId.value = id
-  fetchActiveConversation(id, includeTool.value)
-}
-
-function handleToggleIncludeTool(val: string | number | boolean) {
-  const checked = Boolean(val)
-  includeTool.value = checked
-  if (activeId.value) {
-    fetchActiveConversation(activeId.value, checked)
-  }
+  fetchActiveConversation(id)
 }
 
 function openCreateDialog(targetAgentId?: number) {
@@ -299,7 +428,7 @@ async function handleCreateSubmit() {
     await fetchConversations(1)
     if (created?.id) {
       activeId.value = created.id
-      await fetchActiveConversation(created.id, includeTool.value)
+      await fetchActiveConversation(created.id)
     }
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '创建会话失败')
@@ -420,7 +549,7 @@ async function handleSend(customText?: string) {
         }
       },
       onToolCall: (toolMsg) => {
-        if (!includeTool.value || !toolMsg) return
+        if (!toolMsg) return
         const idx = messages.value.findIndex((m) => m.id === tempAssistantId)
         if (idx >= 0) {
           messages.value.splice(idx, 0, toolMsg)
@@ -430,7 +559,7 @@ async function handleSend(customText?: string) {
         scrollToBottom()
       },
       onToolResult: (resultMsg) => {
-        if (!includeTool.value || !resultMsg) return
+        if (!resultMsg) return
         if (resultMsg.toolCallId) {
           const callItem = messages.value.find(
             (m) => m.messageType === 'TOOL_CALL' && m.toolCallId === resultMsg.toolCallId,
@@ -557,7 +686,7 @@ async function initForCurrentScope() {
     const agentConvs = conversations.value.filter((c) => c.agentId === agentId)
     if (agentConvs.length > 0 && agentConvs[0]) {
       activeId.value = agentConvs[0].id
-      await fetchActiveConversation(agentConvs[0].id, includeTool.value)
+      await fetchActiveConversation(agentConvs[0].id)
     } else {
       openCreateDialog(agentId)
     }
@@ -706,40 +835,40 @@ onMounted(() => {
               改标题
             </el-button>
             <el-tag v-if="detail?.agentName" size="small">{{ detail.agentName }}</el-tag>
-            <el-tooltip
-              v-for="skill in detail?.activeSkills || []"
-              :key="`skill-${skill.skillId}`"
-              :content="skill.description || `已生效技能：${skill.name}`"
-              placement="bottom"
+            <el-tag
+              v-if="(detail?.activeSkills?.length || 0) > 0"
+              type="success"
+              effect="plain"
+              size="small"
+              class="clickable-tag"
+              @click="openCapabilitiesPanel"
             >
-              <el-tag type="success" effect="plain" size="small">
-                Skill: {{ skill.name }}
-              </el-tag>
-            </el-tooltip>
-            <el-tooltip
-              v-for="tool in detail?.activeTools || []"
-              :key="`tool-${tool.toolId}`"
-              :content="tool.description || `已授权 MCP 工具：${tool.name}`"
-              placement="bottom"
+              Skill {{ detail?.activeSkills?.length }}
+            </el-tag>
+            <el-tag
+              v-if="(detail?.activeTools?.length || 0) > 0"
+              type="warning"
+              effect="plain"
+              size="small"
+              class="clickable-tag"
+              @click="openCapabilitiesPanel"
             >
-              <el-tag type="warning" effect="plain" size="small">
-                MCP: {{ tool.name }}
-              </el-tag>
-            </el-tooltip>
+              MCP {{ detail?.activeTools?.length }}
+            </el-tag>
             <el-tag v-if="detail?.status === 0" type="info" size="small">已结束</el-tag>
           </div>
           <div class="chat-header-right">
-            <span class="tool-switch-label">
-              工具消息
-              <el-switch
-                :model-value="includeTool"
-                size="small"
-                @change="handleToggleIncludeTool"
-              />
-            </span>
             <el-button
               size="small"
-              @click="fetchActiveConversation(activeId, includeTool)"
+              :type="inspectorOpen ? 'primary' : 'default'"
+              plain
+              @click="inspectorOpen = !inspectorOpen"
+            >
+              {{ inspectorOpen ? '收起工具/Skill面板' : `工具与 Skill (${toolTraces.length})` }}
+            </el-button>
+            <el-button
+              size="small"
+              @click="fetchActiveConversation(activeId)"
             >
               刷新
             </el-button>
@@ -747,7 +876,7 @@ onMounted(() => {
         </header>
 
         <div ref="messagesContainerRef" v-loading="msgLoading" class="chat-messages">
-          <div v-if="messages.length === 0" class="chat-empty-state">
+          <div v-if="chatMessages.length === 0" class="chat-empty-state">
             <div class="empty-icon active">AI</div>
             <div class="chat-opening">
               {{ detail?.openingMessage || '你好！输入消息开始对话。' }}
@@ -769,65 +898,50 @@ onMounted(() => {
 
           <template v-else>
             <div
-              v-for="msg in messages"
+              v-for="msg in chatMessages"
               :key="String(msg.id)"
               class="msg-row"
               :class="msg.role === 'user' ? 'user' : msg.role === 'system' ? 'system' : 'assistant'"
             >
-              <div
-                class="msg-avatar"
-                :class="
-                  msg.messageType === 'TOOL_CALL' || msg.messageType === 'TOOL_RESULT'
-                    ? 'tool'
-                    : msg.role
-                "
-              >
-                {{
-                  msg.messageType === 'TOOL_CALL' || msg.messageType === 'TOOL_RESULT'
-                    ? 'T'
-                    : msg.role === 'user'
-                      ? '我'
-                      : 'AI'
-                }}
+              <div class="msg-avatar" :class="msg.role">
+                {{ msg.role === 'user' ? '我' : 'AI' }}
               </div>
 
               <div class="msg-body">
-                <!-- 工具消息卡片 -->
-                <div
-                  v-if="msg.messageType === 'TOOL_CALL' || msg.messageType === 'TOOL_RESULT'"
-                  class="tool-card"
-                >
-                  <div class="tool-card-header">
-                    <el-tag
-                      :type="msg.messageType === 'TOOL_CALL' ? 'warning' : 'info'"
-                      size="small"
-                    >
-                      {{ msg.messageType }}
-                    </el-tag>
-                    <span>{{ msg.toolName || '工具' }}</span>
-                    <el-tag
-                      v-if="msg.toolStatus !== null && msg.toolStatus !== undefined && TOOL_STATUS_MAP[msg.toolStatus]"
-                      :type="TOOL_STATUS_MAP[msg.toolStatus]!.type"
-                      size="small"
-                    >
-                      {{ TOOL_STATUS_MAP[msg.toolStatus]!.text }}
-                    </el-tag>
-                    <span v-if="msg.durationMs !== null && msg.durationMs !== undefined">
-                      {{ msg.durationMs }} ms
-                    </span>
-                  </div>
-                  <pre v-if="msg.toolArguments">{{ formatJson(msg.toolArguments) }}</pre>
-                  <pre v-if="msg.content">{{ msg.content }}</pre>
-                  <pre v-if="msg.errorMessage" class="tool-error">{{ msg.errorMessage }}</pre>
+                <div class="msg-bubble">
+                  <span>{{ msg.content }}</span>
+                  <span v-if="msg.streaming" class="streaming-cursor" />
                 </div>
 
-                <!-- 文本消息气泡 -->
-                <template v-else>
-                  <div class="msg-bubble">
-                    <span>{{ msg.content }}</span>
-                    <span v-if="msg.streaming" class="streaming-cursor" />
-                  </div>
-                  <div v-if="msg.role === 'assistant' && !msg.streaming" class="msg-footer">
+                <!-- 回答下方小徽章 + 操作区 -->
+                <div v-if="msg.role === 'assistant'" class="msg-footer">
+                  <el-tooltip
+                    v-if="toolSummaryByAssistantKey.get(String(msg.id))"
+                    :content="`点击查看右侧详情：${toolSummaryByAssistantKey.get(String(msg.id))!.toolNames.join('、')}`"
+                    placement="top"
+                  >
+                    <button
+                      type="button"
+                      class="tool-badge-btn"
+                      :class="{
+                        running: toolSummaryByAssistantKey.get(String(msg.id))!.running,
+                        active:
+                          inspectorOpen &&
+                          inspectorTab === 'traces' &&
+                          selectedTraceTurn === toolSummaryByAssistantKey.get(String(msg.id))!.turnIndex,
+                      }"
+                      @click="openTracesForTurn(toolSummaryByAssistantKey.get(String(msg.id))!.turnIndex)"
+                    >
+                      <span class="tool-badge-dot" />
+                      {{
+                        toolSummaryByAssistantKey.get(String(msg.id))!.running
+                          ? `正在调用工具 (${toolSummaryByAssistantKey.get(String(msg.id))!.count})...`
+                          : `本次调用了 ${toolSummaryByAssistantKey.get(String(msg.id))!.count} 个工具`
+                      }}
+                    </button>
+                  </el-tooltip>
+
+                  <template v-if="!msg.streaming">
                     <el-button
                       text
                       size="small"
@@ -848,8 +962,8 @@ onMounted(() => {
                       Tokens: {{ msg.tokenUsage }}
                     </span>
                     <span v-if="msg.createdAt">{{ formatTime(msg.createdAt) }}</span>
-                  </div>
-                </template>
+                  </template>
+                </div>
               </div>
             </div>
           </template>
@@ -884,6 +998,138 @@ onMounted(() => {
         </div>
       </template>
     </section>
+
+    <!-- 右侧独立分栏：MCP 工具调用记录 & Skill/MCP 能力 -->
+    <aside v-if="activeId && inspectorOpen" class="conversation-inspector">
+      <div class="inspector-header">
+        <div class="inspector-tabs">
+          <button
+            type="button"
+            class="inspector-tab"
+            :class="{ active: inspectorTab === 'traces' }"
+            @click="inspectorTab = 'traces'"
+          >
+            调用记录
+            <span class="inspector-count">{{ toolTraces.length }}</span>
+          </button>
+          <button
+            type="button"
+            class="inspector-tab"
+            :class="{ active: inspectorTab === 'capabilities' }"
+            @click="inspectorTab = 'capabilities'"
+          >
+            Skill & MCP
+            <span class="inspector-count">
+              {{ (detail?.activeSkills?.length || 0) + (detail?.activeTools?.length || 0) }}
+            </span>
+          </button>
+        </div>
+        <el-button text size="small" @click="inspectorOpen = false">收起</el-button>
+      </div>
+
+      <div class="inspector-body">
+        <!-- Tab 1: MCP 工具调用轨迹 -->
+        <template v-if="inspectorTab === 'traces'">
+          <div v-if="selectedTraceTurn !== null" class="trace-filter-bar">
+            <span>仅看第 {{ selectedTraceTurn }} 轮调用</span>
+            <el-button text size="small" type="primary" @click="selectedTraceTurn = null">
+              查看全部
+            </el-button>
+          </div>
+
+          <el-empty
+            v-if="filteredToolTraces.length === 0"
+            description="暂未触发 MCP 工具调用"
+            :image-size="60"
+          />
+
+          <div v-else class="trace-list">
+            <div v-for="trace in filteredToolTraces" :key="trace.key" class="trace-card">
+              <div class="trace-card-header">
+                <span class="trace-turn">第 {{ trace.turnIndex }} 轮</span>
+                <span class="trace-name" :title="trace.toolName">{{ trace.toolName }}</span>
+                <el-tag
+                  v-if="trace.toolStatus !== null && trace.toolStatus !== undefined && TOOL_STATUS_MAP[trace.toolStatus]"
+                  :type="TOOL_STATUS_MAP[trace.toolStatus]!.type"
+                  size="small"
+                >
+                  {{ TOOL_STATUS_MAP[trace.toolStatus]!.text }}
+                </el-tag>
+              </div>
+
+              <div v-if="trace.durationMs !== null && trace.durationMs !== undefined" class="trace-meta">
+                耗时：{{ trace.durationMs }} ms
+                <span v-if="trace.createdAt"> · {{ formatTime(trace.createdAt) }}</span>
+              </div>
+
+              <div v-if="trace.toolArguments" class="trace-section">
+                <div class="trace-section-label">入参</div>
+                <pre>{{ formatJson(trace.toolArguments) }}</pre>
+              </div>
+
+              <div v-if="trace.resultContent" class="trace-section">
+                <div class="trace-section-label">返回结果</div>
+                <pre>{{ trace.resultContent }}</pre>
+              </div>
+
+              <div v-if="trace.errorMessage" class="trace-section">
+                <div class="trace-section-label error">错误信息</div>
+                <pre class="tool-error">{{ trace.errorMessage }}</pre>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Tab 2: 当前生效的 Skill 与已授权 MCP 工具 -->
+        <template v-else>
+          <div class="capability-group">
+            <div class="capability-group-title">
+              已生效 Skill（{{ detail?.activeSkills?.length || 0 }}）
+            </div>
+            <div v-if="!detail?.activeSkills?.length" class="capability-empty">
+              当前 Agent 未启用 Skill
+            </div>
+            <div
+              v-for="skill in detail?.activeSkills || []"
+              :key="`cap-skill-${skill.skillId}`"
+              class="capability-card skill"
+            >
+              <div class="capability-card-top">
+                <span class="capability-name">{{ skill.name }}</span>
+                <el-tag type="success" size="small" effect="plain">
+                  {{ skill.version || '已启用' }}
+                </el-tag>
+              </div>
+              <div class="capability-desc">
+                {{ skill.description || '该 Skill 的规则已注入当前会话系统提示词。' }}
+              </div>
+            </div>
+          </div>
+
+          <div class="capability-group">
+            <div class="capability-group-title">
+              已授权 MCP 工具（{{ detail?.activeTools?.length || 0 }}）
+            </div>
+            <div v-if="!detail?.activeTools?.length" class="capability-empty">
+              当前 Agent 未挂载或未授权 MCP 工具
+            </div>
+            <div
+              v-for="tool in detail?.activeTools || []"
+              :key="`cap-tool-${tool.toolId}`"
+              class="capability-card mcp"
+            >
+              <div class="capability-card-top">
+                <span class="capability-name">{{ tool.name }}</span>
+                <el-tag type="warning" size="small" effect="plain">MCP</el-tag>
+              </div>
+              <div class="capability-desc">
+                {{ tool.description || '已授权给当前 Agent，对话时按需自动调用。' }}
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </aside>
 
     <!-- 新建会话弹窗 -->
     <el-dialog v-model="createVisible" title="新建会话" width="420px">
@@ -1161,19 +1407,269 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 
+.clickable-tag {
+  cursor: pointer;
+}
+
 .chat-header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.tool-switch-label {
-  font-size: 12px;
-  color: #606266;
+.tool-badge-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 2px 10px;
+  margin-right: 4px;
+  border-radius: 999px;
+  border: 1px solid #f3d19e;
+  background: #fdf6ec;
+  color: #b88230;
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tool-badge-btn:hover,
+.tool-badge-btn.active {
+  background: #faecd8;
+  border-color: #e6a23c;
+  color: #8f5b12;
+}
+
+.tool-badge-btn.running {
+  background: #ecf5ff;
+  border-color: #a0cfff;
+  color: #409eff;
+}
+
+.tool-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.conversation-inspector {
+  width: 340px;
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #ebeef5;
+  background: #f9fafc;
+}
+
+.inspector-header {
+  height: 56px;
+  padding: 0 12px;
+  border-bottom: 1px solid #ebeef5;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #f2f4f8;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.inspector-tab {
+  border: none;
+  background: transparent;
+  color: #606266;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s ease;
+}
+
+.inspector-tab.active {
+  background: #ffffff;
+  color: #303133;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.inspector-count {
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #e9ecf2;
+  color: #606266;
+  line-height: 16px;
+}
+
+.inspector-tab.active .inspector-count {
+  background: #ecf5ff;
+  color: #409eff;
+}
+
+.inspector-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.trace-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  background: #ecf5ff;
+  border: 1px solid #c6e2ff;
+  font-size: 12px;
+  color: #303133;
+}
+
+.trace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trace-card {
+  background: #ffffff;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #606266;
+}
+
+.trace-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.trace-turn {
+  font-size: 11px;
+  color: #909399;
+  background: #f4f4f5;
+  padding: 1px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.trace-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trace-meta {
+  font-size: 11px;
+  color: #909399;
+  margin-bottom: 6px;
+}
+
+.trace-section {
+  margin-top: 6px;
+}
+
+.trace-section-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: #909399;
+  margin-bottom: 3px;
+}
+
+.trace-section-label.error {
+  color: #f56c6c;
+}
+
+.trace-card pre {
+  margin: 0;
+  padding: 6px 8px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.capability-group {
+  margin-bottom: 16px;
+}
+
+.capability-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #606266;
+  margin-bottom: 8px;
+}
+
+.capability-empty {
+  font-size: 12px;
+  color: #909399;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px dashed #dcdfe6;
+  border-radius: 8px;
+}
+
+.capability-card {
+  background: #ffffff;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.capability-card.skill {
+  border-left: 3px solid #67c23a;
+}
+
+.capability-card.mcp {
+  border-left: 3px solid #e6a23c;
+}
+
+.capability-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.capability-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  word-break: break-word;
+}
+
+.capability-desc {
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .chat-messages {
