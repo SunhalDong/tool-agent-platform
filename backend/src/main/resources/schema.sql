@@ -270,7 +270,7 @@ CREATE TABLE IF NOT EXISTS tool (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'Tool ID',
     tool_code VARCHAR(100) NOT NULL COMMENT '工具唯一编码（全局唯一，执行器路由键）',
     name VARCHAR(100) NOT NULL COMMENT '工具名称',
-    description VARCHAR(500) DEFAULT NULL COMMENT '工具描述',
+    description TEXT DEFAULT NULL COMMENT '工具描述',
     tool_type VARCHAR(30) NOT NULL COMMENT '工具类型：MCP、BUILTIN、CUSTOM',
     mcp_server_id BIGINT DEFAULT NULL COMMENT '所属MCP服务ID，MCP工具必填；BUILTIN/CUSTOM工具为空',
     user_id BIGINT DEFAULT NULL COMMENT '归属用户ID：CUSTOM工具的所有者；BUILTIN/MCP工具为空',
@@ -643,6 +643,22 @@ SET @ddl := (
     FROM information_schema.TABLE_CONSTRAINTS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mcp_server'
       AND CONSTRAINT_NAME = 'chk_mcp_server_public'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+-- =====================================================
+-- tool.description 扩容为 TEXT（兼容 Context7 等超长 MCP 工具描述）
+-- 仅当列仍为旧定义 varchar(500) 时执行 MODIFY；已是 TEXT 或新库走 DO 0，保证幂等
+-- =====================================================
+SET @ddl := (
+    SELECT IF(COUNT(*) = 0,
+              'DO 0',
+              'ALTER TABLE tool MODIFY COLUMN description TEXT DEFAULT NULL COMMENT ''工具描述''')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tool'
+      AND COLUMN_NAME = 'description' AND COLUMN_TYPE = 'varchar(500)'
 );
 PREPARE stmt FROM @ddl;
 EXECUTE stmt;
