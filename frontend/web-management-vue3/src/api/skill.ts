@@ -35,6 +35,10 @@ export function setSkillPublic(id: number | string, isPublic: boolean): Promise<
   return put<void>(`${SKILL}/${id}/public?isPublic=${isPublic ? 1 : 0}`)
 }
 
+export function setSkillStatus(id: number | string, enabled: boolean): Promise<void> {
+  return put<void>(`${SKILL}/${id}/status?status=${enabled ? 1 : 0}`)
+}
+
 export function deleteSkill(id: number | string): Promise<void> {
   return del<void>(`${SKILL}/${id}`)
 }

@@ -1,39 +1,82 @@
 <template>
-  <el-card class="skill-card" shadow="hover">
+  <el-card
+    class="skill-card"
+    :class="{ disabled: Number(skill?.status ?? 1) !== 1 }"
+    shadow="hover"
+  >
     <template #header>
       <div class="card-header">
-        <div class="title-row">
-          <span class="skill-name" :title="skill.name">{{ skill.name }}</span>
-          <el-tag size="small" type="info">ID: {{ skillId ?? '-' }}</el-tag>
-          <el-tag size="small" :type="isExternal ? 'warning' : 'success'">
-            {{ isExternal ? '外部导入' : '内部创建' }}
-          </el-tag>
+        <!-- 左侧：名称 + 标签第一行，启用状态放在名称下方第二行 -->
+        <div class="title-block">
+          <div class="title-row">
+            <span class="skill-name" :title="skill?.name">{{ skill?.name || '未命名 Skill' }}</span>
+            <el-tag size="small" type="info">ID: {{ skill?.id ?? '-' }}</el-tag>
+            <el-tag
+              size="small"
+              :type="isExternal(skill) ? 'warning' : 'success'"
+            >
+              {{ isExternal(skill) ? '外部导入' : '内部创建' }}
+            </el-tag>
+          </div>
+
+          <div class="status-row">
+            <el-tag
+              size="small"
+              :type="Number(skill?.status ?? 1) === 1 ? 'success' : 'danger'"
+            >
+              {{ Number(skill?.status ?? 1) === 1 ? '已启用' : '已禁用' }}
+            </el-tag>
+          </div>
         </div>
+
+        <!-- 右侧：启用、公开开关 -->
         <div class="switch-row">
+          <span>启用</span>
+          <el-switch
+            :model-value="Number(skill?.status ?? 1) === 1"
+            @change="(val: string | number | boolean) => emit('status-change', skill, Boolean(val))"
+          />
+
+          <span class="divider">|</span>
+
           <span>公开</span>
           <el-switch
-            :model-value="isPublicBool"
-            @change="handleSwitchChange"
+            :model-value="isPublic(skill)"
+            @change="(val: string | number | boolean) => emit('public-change', skill, Boolean(val))"
           />
         </div>
       </div>
     </template>
 
     <div class="card-body">
-      <p class="desc">{{ skill.description || '暂无描述' }}</p>
+      <p class="desc">{{ skill?.description || '暂无描述' }}</p>
 
       <div class="meta-row">
-        <span>版本：{{ skill.version || '-' }}</span>
-        <span>发布：{{ publishedVersion || '未发布' }}</span>
+        <span>版本：{{ skill?.version || '-' }}</span>
+        <span>发布：{{ skill?.published_version || skill?.publishedVersion || '未发布' }}</span>
       </div>
+
       <div class="meta-row">
-        <span>拥有者：{{ ownerId ? `用户#${ownerId}` : '-' }}</span>
-        <span>更新：{{ formatTime(updatedAt) }}</span>
+        <span class="with-icon">
+          <el-icon><User /></el-icon>
+          拥有者：{{ ownerText(skill) }}
+        </span>
+        <span class="with-icon">
+          <el-icon><Clock /></el-icon>
+          更新：{{ formatTime(skill?.updated_at || skill?.updatedAt || skill?.created_at) }}
+        </span>
       </div>
 
       <div class="tags-row">
-        <template v-if="tags.length">
-          <el-tag v-for="t in tags" :key="t" size="small" type="info">{{ t }}</el-tag>
+        <template v-if="getTags(skill).length">
+          <el-tag
+            v-for="t in getTags(skill)"
+            :key="t"
+            size="small"
+            type="info"
+          >
+            {{ t }}
+          </el-tag>
         </template>
         <span v-else class="no-tags">暂无标签</span>
       </div>
@@ -41,11 +84,11 @@
 
     <template #footer>
       <div class="card-footer">
-        <span class="publish-time">发布时间：{{ formatTime(publishedAt) }}</span>
+        <span class="publish-time">{{ publishTimeText(skill) }}</span>
         <div class="footer-actions">
-          <el-button link type="primary" @click="handleEdit">编辑</el-button>
-          <el-button link type="primary" @click="handlePublish">发布</el-button>
-          <el-button link type="danger" @click="handleRemove">删除</el-button>
+          <el-button link type="primary" @click="emit('edit', skill)">编辑</el-button>
+          <el-button link type="primary" @click="emit('publish', skill)">发布</el-button>
+          <el-button link type="danger" @click="emit('remove', skill)">删除</el-button>
         </div>
       </div>
     </template>
@@ -53,81 +96,179 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { SkillListVO } from '@/types/skill'
+import { User, Clock } from '@element-plus/icons-vue'
 
-const props = defineProps<{ skill: SkillListVO }>()
-const emit = defineEmits<{
-  (e: 'public-change', skill: SkillListVO, val: boolean): void
-  (e: 'edit', skill: SkillListVO): void
-  (e: 'publish', skill: SkillListVO): void
-  (e: 'remove', skill: SkillListVO): void
+defineProps<{
+  skill: any
 }>()
 
-const s = computed<any>(() => props.skill as any)
+const emit = defineEmits([
+  'status-change',
+  'public-change',
+  'edit',
+  'publish',
+  'mount',
+  'remove',
+  'delete'
+])
 
-const skillId = computed(() => s.value.id ?? s.value.skillId ?? s.value.skill_id)
-const ownerId = computed(() => s.value.user_id ?? s.value.userId)
-const updatedAt = computed(() => s.value.updated_at ?? s.value.updatedAt)
-const publishedAt = computed(() => s.value.published_at ?? s.value.publishedAt)
-const publishedVersion = computed(() => s.value.published_version ?? s.value.publishedVersion)
+function isExternal(s: any) {
+  const type = s?.source_type ?? s?.sourceType ?? 'INTERNAL'
+  return String(type).toUpperCase() === 'EXTERNAL'
+}
 
-const isExternal = computed(() => {
-  const type = s.value.source_type ?? s.value.sourceType ?? 'INTERNAL'
-  return type === 'EXTERNAL'
-})
+function isPublic(s: any) {
+  const v = s?.is_public ?? s?.isPublic
+  return v === true || v === 1 || v === '1' || v === 'true'
+}
 
-const isPublicBool = computed(() => {
-  const v = s.value.isPublic ?? s.value.is_public
-  return v === true || v === 1 || v === '1'
-})
+function ownerText(s: any) {
+  const id = s?.user_id ?? s?.userId
+  if (id == null || id === '') return '-'
+  const num = Number(id)
+  return Number.isNaN(num) ? String(id) : `用户${String(num).padStart(2, '0')}`
+}
 
-const tags = computed<string[]>(() => {
-  if (Array.isArray(s.value.tags) && s.value.tags.length) return s.value.tags
+function getTags(s: any): string[] {
+  if (Array.isArray(s?.tags) && s.tags.length) return s.tags
   try {
-    const meta = s.value.metadata
+    const meta = s?.metadata
     if (meta) {
       const obj = typeof meta === 'string' ? JSON.parse(meta) : meta
       if (Array.isArray(obj?.tags)) return obj.tags
     }
-  } catch { /* ignore */ }
+  } catch {
+    // ignore
+  }
   return []
-})
-
-function handleSwitchChange(val: string | number | boolean) {
-  emit('public-change', props.skill, Boolean(val))
 }
 
-function handleEdit() {
-  emit('edit', props.skill)
+function publishTimeText(s: any) {
+  const t = s?.published_at ?? s?.publishedAt
+  if (!t) return '发布时间：未发布'
+  return `已于 ${formatTime(t)} 发布`
 }
 
-function handlePublish() {
-  emit('publish', props.skill)
-}
-
-function handleRemove() {
-  emit('remove', props.skill)
-}
-
-function formatTime(t?: string | null) {
-  if (!t) return '-'
-  return String(t).replace('T', ' ').slice(0, 16)
+function formatTime(t: any) {
+  if (t == null || t === '') return '-'
+  if (Array.isArray(t)) {
+    const [y, m, d, h = 0, min = 0] = t
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${y}-${pad(m)}-${pad(d)} ${pad(h)}:${pad(min)}`
+  }
+  const str = String(t).replace('T', ' ')
+  return str.length >= 16 ? str.slice(0, 16) : str
 }
 </script>
 
 <style scoped>
-.skill-card { display: flex; flex-direction: column; height: 100%; }
-.card-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.title-row { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.skill-name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
-.switch-row { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #666; white-space: nowrap; }
-.card-body { display: flex; flex-direction: column; gap: 8px; }
-.desc { margin: 0; font-size: 13px; color: #555; min-height: 40px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.meta-row { display: flex; justify-content: space-between; font-size: 12px; color: #888; gap: 8px; }
-.tags-row { display: flex; gap: 4px; flex-wrap: wrap; min-height: 22px; }
-.no-tags { font-size: 12px; color: #bbb; }
-.card-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.publish-time { font-size: 12px; color: #999; }
-.footer-actions { display: flex; gap: 8px; }
+.skill-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  transition: opacity 0.2s;
+}
+.skill-card.disabled {
+  opacity: 0.65;
+}
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.skill-name {
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #666;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.divider {
+  color: #ddd;
+  margin: 0 2px;
+}
+.card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.desc {
+  margin: 0;
+  font-size: 13px;
+  color: #555;
+  min-height: 40px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #888;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tags-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-height: 22px;
+}
+.no-tags {
+  font-size: 12px;
+  color: #bbb;
+}
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.publish-time {
+  font-size: 12px;
+  color: #999;
+}
+.footer-actions {
+  display: flex;
+  gap: 8px;
+}
 </style>
