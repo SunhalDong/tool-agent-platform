@@ -61,6 +61,7 @@
         :key="item.id"
         :skill="item"
         @public-change="handlePublicChange"
+        @status-change="handleStatusChange"
         @edit="goEdit"
         @publish="handlePublish"
         @remove="handleDelete"
@@ -92,7 +93,7 @@ import { useRouter } from 'vue-router'
 import { Plus, Upload, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import SkillCard from './SkillCard.vue'
-import { deleteSkill, getSkillPage, getSkillTags, publishSkill, setSkillPublic } from '@/api/skill'
+import { deleteSkill, getSkillPage, getSkillTags, publishSkill, setSkillPublic, setSkillStatus } from '@/api/skill'
 import type { SkillListVO, SkillPageQuery } from '@/types/skill'
 
 const router = useRouter()
@@ -194,6 +195,32 @@ async function handlePublicChange(skill: SkillListVO, val: boolean) {
     s.isPublic = oldIsPublic
     list.value = [...list.value]
     console.error('切换公开状态失败:', e)
+  }
+}
+
+async function handleStatusChange(skill: SkillListVO, val: boolean) {
+  const s: any = skill
+  const id = s?.id ?? s?.skillId ?? s?.skill_id
+  if (id == null) {
+    ElMessage.warning('缺少 Skill ID')
+    return
+  }
+
+  const oldEnabled = s.enabled
+  const oldSnake = s.status
+
+  s.status = val ? 1 : 0
+  s.enabled = val
+  list.value = [...list.value]
+
+  try {
+    await setSkillStatus(id, val)
+    ElMessage.success(val ? '已启用' : '已禁用')
+  } catch (e) {
+    s.status = oldSnake
+    s.enabled = oldEnabled
+    list.value = [...list.value]
+    console.error('切换状态失败:', e)
   }
 }
 

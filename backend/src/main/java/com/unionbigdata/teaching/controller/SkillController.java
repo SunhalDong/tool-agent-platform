@@ -79,4 +79,11 @@ public class SkillController {
         skillService.updatePublicSwitch(id, isPublic, currentUserSupport.requireUserId(request));
         return Result.ok();
     }
+
+    /** 启用/禁用 Skill：status 0禁用，1启用 */
+    @PutMapping("/{id}/status")
+    public Result<Void> setStatus(@PathVariable Long id, @RequestParam Integer status) {
+        skillService.updateStatus(id, status, getCurrentUserId());
+        return Result.ok();
+    }    
 }

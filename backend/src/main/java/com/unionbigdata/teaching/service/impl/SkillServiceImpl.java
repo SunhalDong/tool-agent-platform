@@ -145,6 +145,25 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     }
 
     @Override
+    public void updateStatus(Long id, Integer status, Long loginUserId) {
+        SkillEntity entity = this.getById(id);
+        if (entity == null) {
+            throw new RuntimeException("Skill不存在，id=" + id);
+        }
+        if (entity.getUserId() != null && !entity.getUserId().equals(loginUserId)) {
+            throw new RuntimeException("无权操作该 Skill");
+        }
+        if (status == null || (status != 0 && status != 1)) {
+            throw new RuntimeException("状态值非法，仅支持 0 禁用 / 1 启用");
+        }
+
+        entity.setStatus(status);
+        entity.setUpdatedBy(loginUserId);
+        entity.setUpdatedAt(LocalDateTime.now());
+        this.updateById(entity);
+    }
+
+    @Override
     public Page<SkillListVO> page(SkillPageQuery query, Long loginUserId) {
         long pageNum = (query != null && query.getPageNum() != null && query.getPageNum() > 0)
                 ? query.getPageNum()
