@@ -148,13 +148,11 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
     public void updateStatus(Long id, Integer status, Long loginUserId) {
         SkillEntity entity = this.getById(id);
         if (entity == null) {
-            throw new RuntimeException("Skill不存在，id=" + id);
+            throw new BusinessException(ErrorCode.SKILL_NOT_FOUND, "Skill 不存在，id=" + id);
         }
-        if (entity.getUserId() != null && !entity.getUserId().equals(loginUserId)) {
-            throw new RuntimeException("无权操作该 Skill");
-        }
+        requireOwner(entity, loginUserId, "无权操作该 Skill");
         if (status == null || (status != 0 && status != 1)) {
-            throw new RuntimeException("状态值非法，仅支持 0 禁用 / 1 启用");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "状态值非法，仅支持 0 禁用 / 1 启用");
         }
 
         entity.setStatus(status);

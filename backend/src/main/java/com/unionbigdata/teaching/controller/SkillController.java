@@ -82,8 +82,8 @@ public class SkillController {
 
     /** 启用/禁用 Skill：status 0禁用，1启用 */
     @PutMapping("/{id}/status")
-    public Result<Void> setStatus(@PathVariable Long id, @RequestParam Integer status) {
-        skillService.updateStatus(id, status, getCurrentUserId());
+    public Result<Void> setStatus(@PathVariable Long id, @RequestParam Integer status, HttpServletRequest request) {
+        skillService.updateStatus(id, status, currentUserSupport.requireUserId(request));
         return Result.ok();
-    }    
+    }
 }
