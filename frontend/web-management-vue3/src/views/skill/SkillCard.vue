@@ -10,7 +10,6 @@
         <div class="title-block">
           <div class="title-row">
             <span class="skill-name" :title="skill?.name">{{ skill?.name || '未命名 Skill' }}</span>
-            <el-tag size="small" type="info">ID: {{ skill?.id ?? '-' }}</el-tag>
             <el-tag
               size="small"
               :type="isExternal(skill) ? 'warning' : 'success'"
@@ -123,10 +122,7 @@ function isPublic(s: any) {
 }
 
 function ownerText(s: any) {
-  const id = s?.user_id ?? s?.userId
-  if (id == null || id === '') return '-'
-  const num = Number(id)
-  return Number.isNaN(num) ? String(id) : `用户${String(num).padStart(2, '0')}`
+  return s?.ownerName || s?.owner_name || '-'
 }
 
 function getTags(s: any): string[] {

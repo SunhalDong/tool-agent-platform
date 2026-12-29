@@ -992,10 +992,6 @@ onMounted(() => {
             @keydown.enter="handleEnterKey"
           />
           <div class="chat-input-actions">
-            <span class="chat-input-hint">
-              会话 ID：{{ activeId }}
-              <template v-if="detail?.agentId"> · Agent ID：{{ detail.agentId }}</template>
-            </span>
             <el-button v-if="streaming" type="danger" @click="handleStop">
               停止生成
             </el-button>
@@ -1898,7 +1894,7 @@ onMounted(() => {
 
 .chat-input-actions {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
 }
 
