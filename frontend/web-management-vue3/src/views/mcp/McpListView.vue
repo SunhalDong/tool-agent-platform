@@ -31,13 +31,20 @@ import {
   transportLabel,
   type HealthFilter,
 } from '@/utils/mcp'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const auth = useAuthStore()
 
 const loading = ref(false)
 const list = ref<McpServer[]>([])
 const total = ref(0)
 const tags = ref<TagItem[]>([])
+
+/** 仅拥有者可编辑 / 启停 / 公开私密 / 测试 / 同步 / 发布 / 删除；公开的他人服务只读可见 */
+function isOwner(row: McpServer): boolean {
+  return auth.user?.id === row.userId
+}
 
 const query = reactive<{
   page: number
@@ -427,17 +434,23 @@ onMounted(() => {
             class="public-switch"
             :title="row.isPublic === VISIBILITY.PUBLIC ? '公开：所有用户可见、可被 Agent 挂载' : '私密：仅自己可见'"
           >
-            <span class="public-label">{{ row.isPublic === VISIBILITY.PUBLIC ? '公开' : '私密' }}</span>
-            <el-switch
-              :model-value="row.isPublic === VISIBILITY.PUBLIC"
-              :loading="publicChangingId === row.id"
-              @change="onTogglePublic(row)"
-            />
+            <template v-if="isOwner(row)">
+              <span class="public-label">{{ row.isPublic === VISIBILITY.PUBLIC ? '公开' : '私密' }}</span>
+              <el-switch
+                :model-value="row.isPublic === VISIBILITY.PUBLIC"
+                :loading="publicChangingId === row.id"
+                @change="onTogglePublic(row)"
+              />
+            </template>
+            <template v-else>
+              <span class="public-label">{{ row.isPublic === VISIBILITY.PUBLIC ? '公开' : '私密' }}</span>
+              <span class="readonly-hint">他人创建 · 只读</span>
+            </template>
           </div>
           <div class="card-actions">
             <el-button type="primary" plain size="small" @click="onUse(row)">服务使用</el-button>
-            <el-button size="small" @click="goEdit(row)">编辑</el-button>
-            <el-dropdown trigger="click" @command="onMore($event, row)">
+            <el-button v-if="isOwner(row)" size="small" @click="goEdit(row)">编辑</el-button>
+            <el-dropdown v-if="isOwner(row)" trigger="click" @command="onMore($event, row)">
               <el-button size="small" class="more-btn">
                 更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
               </el-button>
@@ -705,6 +718,12 @@ onMounted(() => {
   color: #4b5563;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.readonly-hint {
+  color: #9ca3af;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .card-actions {

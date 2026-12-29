@@ -28,9 +28,11 @@ import {
   formatTime,
   healthMeta,
 } from '@/utils/mcp'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 
 const id = computed<number | null>(() => {
   const raw = route.params.id
@@ -211,12 +213,18 @@ async function loadDetail() {
   loading.value = true
   try {
     const server = await getMcpServer(id.value)
+    // 公开的他人 MCP 只读可见；编辑页仅拥有者可进入（后端也会返回 403）
+    if (server.userId !== auth.user?.id) {
+      ElMessage.warning('仅拥有者可编辑该 MCP 服务')
+      router.replace('/mcp')
+      return
+    }
     detail.value = server
     fillForm(server)
     formRef.value?.clearValidate()
     await loadTools()
-  } catch (e) {
-    ElMessage.error(errMsg(e))
+  } catch {
+    // 错误提示由 http 拦截器统一弹出（如 403 无权查看），这里只做返回列表处理
     router.replace('/mcp')
   } finally {
     loading.value = false
