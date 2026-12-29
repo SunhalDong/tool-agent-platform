@@ -1,5 +1,6 @@
 package com.unionbigdata.teaching.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -9,8 +10,10 @@ import com.unionbigdata.teaching.common.BusinessException;
 import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.entity.AgentSkillEntity;
 import com.unionbigdata.teaching.entity.SkillEntity;
+import com.unionbigdata.teaching.entity.SysUserEntity;
 import com.unionbigdata.teaching.mapper.AgentSkillMapper;
 import com.unionbigdata.teaching.mapper.SkillMapper;
+import com.unionbigdata.teaching.mapper.SysUserMapper;
 import com.unionbigdata.teaching.service.ISkillService;
 import com.unionbigdata.teaching.vo.SkillListVO;
 import com.unionbigdata.teaching.vo.SkillPageQuery;
@@ -48,6 +51,9 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
 
     @Resource
     private AgentSkillMapper agentSkillMapper;
+
+    @Resource
+    private SysUserMapper sysUserMapper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -208,9 +214,10 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         Page<SkillListVO> voPage = new Page<>(entityPage.getCurrent(), entityPage.getSize(), entityPage.getTotal());
 
         List<SkillListVO> records = new ArrayList<>();
+        Map<Long, String> ownerNames = loadOwnerNames(entityPage.getRecords());
         if (entityPage.getRecords() != null) {
             for (SkillEntity entity : entityPage.getRecords()) {
-                records.add(toListVO(entity));
+                records.add(toListVO(entity, ownerNames.get(entity.getUserId())));
             }
         }
         voPage.setRecords(records);
@@ -592,11 +599,39 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         }
     }
 
+    /** 批量查询拥有者展示名称（sys_user.nickname/username），避免 N+1 查询 */
+    private Map<Long, String> loadOwnerNames(List<SkillEntity> entities) {
+        Map<Long, String> ownerNames = new HashMap<>();
+        if (entities == null || entities.isEmpty()) {
+            return ownerNames;
+        }
+        List<Long> userIds = entities.stream()
+                .map(SkillEntity::getUserId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (userIds.isEmpty()) {
+            return ownerNames;
+        }
+        sysUserMapper.selectList(new LambdaQueryWrapper<SysUserEntity>()
+                        .select(SysUserEntity::getId, SysUserEntity::getUsername, SysUserEntity::getNickname)
+                        .in(SysUserEntity::getId, userIds))
+                .forEach(user -> ownerNames.put(user.getId(), user.displayName()));
+        return ownerNames;
+    }
+
     private SkillListVO toListVO(SkillEntity entity) {
+        if (entity == null)
+            return null;
+        return toListVO(entity, loadOwnerNames(Collections.singletonList(entity)).get(entity.getUserId()));
+    }
+
+    private SkillListVO toListVO(SkillEntity entity, String ownerName) {
         if (entity == null)
             return null;
 
         SkillListVO vo = new SkillListVO();
+        vo.setOwnerName(ownerName);
         vo.setId(entity.getId());
         vo.setUser_id(entity.getUserId());
         vo.setName(entity.getName());

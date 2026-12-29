@@ -17,6 +17,9 @@ public class SkillListVO {
     @JsonProperty("user_id")
     private Long user_id;
 
+    /** 拥有者展示名称（sys_user.nickname/username）**/
+    private String ownerName;
+
     /** 技能名称**/
     private String name;
 
