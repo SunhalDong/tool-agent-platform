@@ -7,6 +7,14 @@
       </div>
       <div class="actions">
         <el-button :loading="saving" @click="handleSave">保存</el-button>
+        <el-button
+          v-if="!isEdit"
+          type="primary"
+          :loading="publishing"
+          @click="handleSaveAndPublish"
+        >
+          保存并发布版本
+        </el-button>
       </div>
     </div>
 
@@ -76,13 +84,14 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { createSkill, updateSkill, getSkillDetail } from '@/api/skill'
+import { createSkill, updateSkill, getSkillDetail, getSkillPage, publishSkill } from '@/api/skill'
 import { validateSkillMetadata } from '@/utils/skill'
 
 const route = useRoute()
 const router = useRouter()
 const formRef = ref<FormInstance>()
 const saving = ref(false)
+const publishing = ref(false)
 
 const isEdit = computed(() => !!route.params.id)
 
@@ -142,17 +151,23 @@ function goBack() {
   router.push('/skill')
 }
 
-async function handleSave() {
+/** 统一的表单校验：先校验 metadata 的 JSON 合法性，再走 el-form 规则 */
+async function validateForm(): Promise<boolean> {
   const metadataError = validateSkillMetadata(form.metadata)
   if (metadataError) {
     ElMessage.warning(metadataError)
-    return
+    return false
   }
   try {
     await formRef.value?.validate()
+    return true
   } catch {
-    return
+    return false
   }
+}
+
+async function handleSave() {
+  if (!(await validateForm())) return
 
   saving.value = true
   try {
@@ -169,6 +184,52 @@ async function handleSave() {
     ElMessage.error('保存失败')
   } finally {
     saving.value = false
+  }
+}
+
+/** 取新建后返回的 Skill 主键，后端未返回主键时按名称反查兜底 */
+async function resolveNewSkillId(created: any): Promise<string> {
+  const direct = created?.id ?? created?.skillId ?? created?.skill_id ?? created?.data?.id
+  if (direct != null && direct !== '') return String(direct)
+
+  try {
+    const page: any = await getSkillPage({
+      pageNum: 1,
+      pageSize: 20,
+      keyword: form.name,
+      filterType: 'all'
+    } as any)
+    const records: any[] = page?.records || []
+    const hit = records.find((r) => r?.name === form.name) || records[0]
+    const id = hit?.id ?? hit?.skillId ?? hit?.skill_id
+    return id != null && id !== '' ? String(id) : ''
+  } catch {
+    return ''
+  }
+}
+
+/** 仅新建页面可用：先创建，再立即发布当前版本 */
+async function handleSaveAndPublish() {
+  if (!(await validateForm())) return
+
+  publishing.value = true
+  try {
+    const payload = { ...form }
+    const created: any = await createSkill(payload)
+    const id = await resolveNewSkillId(created)
+    if (!id) {
+      ElMessage.warning('创建成功，但未获取到 Skill ID，请在列表中手动发布')
+      router.push('/skill')
+      return
+    }
+    await publishSkill(id)
+    ElMessage.success(`已创建并发布 ${form.version} 版本`)
+    router.push('/skill')
+  } catch (e) {
+    console.error('保存并发布失败:', e)
+    ElMessage.error('保存并发布失败')
+  } finally {
+    publishing.value = false
   }
 }
 
@@ -198,45 +259,10 @@ watch(
 </script>
 
 <style scoped>
-.skill-edit-page {
-  max-width: 980px;
-  margin: 0 auto;
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.left h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: -0.02em;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-}
-
-.form {
-  background: var(--surface-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  padding: 24px 28px 14px;
-}
+.skill-edit-page { padding: 20px; max-width: 1000px; margin: 0 auto; }
+.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.left { display: flex; align-items: center; gap: 12px; }
+.left h2 { margin: 0; }
+.actions { display: flex; gap: 8px; }
+.form { background: #fff; padding: 24px; border-radius: 8px; }
 </style>
