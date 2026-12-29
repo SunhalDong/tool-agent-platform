@@ -6,10 +6,7 @@
         <h2>{{ isEdit ? '编辑 Skill' : '新建 Skill' }}</h2>
       </div>
       <div class="actions">
-        <el-button :loading="saving" @click="handleSave(false)">保存</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSave(true)">
-          保存并发布版本
-        </el-button>
+        <el-button :loading="saving" @click="handleSave">保存</el-button>
       </div>
     </div>
 
@@ -79,7 +76,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { createSkill, updateSkill, getSkillDetail, publishSkill } from '@/api/skill'
+import { createSkill, updateSkill, getSkillDetail } from '@/api/skill'
 import { validateSkillMetadata } from '@/utils/skill'
 
 const route = useRoute()
@@ -145,7 +142,7 @@ function goBack() {
   router.push('/skill')
 }
 
-async function handleSave(publish: boolean) {
+async function handleSave() {
   const metadataError = validateSkillMetadata(form.metadata)
   if (metadataError) {
     ElMessage.warning(metadataError)
@@ -158,38 +155,18 @@ async function handleSave(publish: boolean) {
   }
 
   saving.value = true
-  const editing = isEdit.value
-  let skillId: number | string = route.params.id as string
   try {
     const payload = { ...form }
-    if (editing) {
-      await updateSkill(skillId, payload)
+    if (isEdit.value) {
+      await updateSkill(String(route.params.id), payload)
     } else {
-      skillId = await createSkill(payload)
+      await createSkill(payload)
     }
-  } catch (e) {
-    console.error('保存失败:', e)
-    saving.value = false
-    return
-  }
-
-  if (!publish) {
     ElMessage.success('保存成功')
     router.push('/skill')
-    saving.value = false
-    return
-  }
-
-  try {
-    await publishSkill(skillId)
-    ElMessage.success('已保存并发布')
-    router.push('/skill')
   } catch (e) {
-    console.error('发布失败:', e)
-    ElMessage.warning(
-      editing ? '已保存，但发布失败，请在编辑页重试发布' : '已保存，但发布失败，即将进入编辑页重试发布'
-    )
-    router.replace(`/skill/${skillId}/edit`)
+    console.error('保存失败:', e)
+    ElMessage.error('保存失败')
   } finally {
     saving.value = false
   }

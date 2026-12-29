@@ -10,15 +10,16 @@
         <div class="title-block">
           <div class="title-row">
             <span class="skill-name" :title="skill?.name">{{ skill?.name || '未命名 Skill' }}</span>
+            <el-tag size="small" type="info">ID: {{ skill?.id ?? '-' }}</el-tag>
+          </div>
+
+          <div class="status-row">
             <el-tag
               size="small"
               :type="isExternal(skill) ? 'warning' : 'success'"
             >
               {{ isExternal(skill) ? '外部导入' : '内部创建' }}
             </el-tag>
-          </div>
-
-          <div class="status-row">
             <el-tag
               size="small"
               :type="Number(skill?.status ?? 1) === 1 ? 'success' : 'danger'"
@@ -52,7 +53,6 @@
 
       <div class="meta-row">
         <span>版本：{{ skill?.version || '-' }}</span>
-        <span>发布：{{ skill?.published_version || skill?.publishedVersion || '未发布' }}</span>
       </div>
 
       <div class="meta-row">
@@ -122,7 +122,10 @@ function isPublic(s: any) {
 }
 
 function ownerText(s: any) {
-  return s?.ownerName || s?.owner_name || '-'
+  const id = s?.user_id ?? s?.userId
+  if (id == null || id === '') return '-'
+  const num = Number(id)
+  return Number.isNaN(num) ? String(id) : `用户${String(num).padStart(2, '0')}`
 }
 
 function getTags(s: any): string[] {
