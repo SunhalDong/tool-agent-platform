@@ -195,7 +195,7 @@ public class ConversationServiceImpl implements IConversationService {
             detail.setOpeningMessage(agent.getOpeningMessage());
             detail.setSuggestedQuestions(parseStringList(agent.getSuggestedQuestions()));
             detail.setActiveSkills(toActiveSkillVOs(loadActiveAgentSkills(agent.getId())));
-            detail.setActiveTools(toActiveToolVOs(loadActiveMcpTools(agent.getId())));
+            detail.setActiveTools(toActiveToolVOs(loadActiveMcpTools(agent)));
         } else {
             detail.setActiveSkills(Collections.emptyList());
             detail.setActiveTools(Collections.emptyList());
@@ -296,7 +296,7 @@ public class ConversationServiceImpl implements IConversationService {
 
             // 2. 加载当前生效的 Skill 与 MCP 工具并组装上下文 Prompt
             List<SkillEntity> activeSkills = loadActiveAgentSkills(agent.getId());
-            List<BoundMcpTool> activeMcpTools = loadActiveMcpTools(agent.getId());
+            List<BoundMcpTool> activeMcpTools = loadActiveMcpTools(agent);
             List<ToolCallback> toolCallbacks = buildMcpToolCallbacks(activeMcpTools, generation);
             if (!activeMcpTools.isEmpty()) {
                 log.info("对话加载已授权 MCP 工具: conversationId={}, agentId={}, toolCount={}, tools={}",
@@ -629,8 +629,12 @@ public class ConversationServiceImpl implements IConversationService {
         return list;
     }
 
-    private List<BoundMcpTool> loadActiveMcpTools(Long agentId) {
-        // 1. 挂载关系看 agent_mcp，且服务必须 mcp_server.status = 1
+    private List<BoundMcpTool> loadActiveMcpTools(AgentEntity agent) {
+        if (agent == null || agent.getId() == null) {
+            return Collections.emptyList();
+        }
+        Long agentId = agent.getId();
+        // 1. 挂载关系看 agent_mcp，且服务必须启用（status = 1）并对该 Agent 拥有者可见（公开或本人创建）
         List<AgentMcpEntity> mcpLinks = agentMcpMapper.selectList(new LambdaQueryWrapper<AgentMcpEntity>()
                 .eq(AgentMcpEntity::getAgentId, agentId));
         if (mcpLinks.isEmpty()) {
@@ -646,6 +650,8 @@ public class ConversationServiceImpl implements IConversationService {
         }
         Map<Long, McpServerEntity> activeServers = mcpServerMapper.selectByIds(serverIds).stream()
                 .filter(s -> Integer.valueOf(1).equals(s.getStatus()))
+                .filter(s -> Integer.valueOf(1).equals(s.getIsPublic())
+                        || Objects.equals(s.getUserId(), agent.getUserId()))
                 .collect(Collectors.toMap(McpServerEntity::getId, Function.identity(), (a, b) -> a));
         if (activeServers.isEmpty()) {
             return Collections.emptyList();

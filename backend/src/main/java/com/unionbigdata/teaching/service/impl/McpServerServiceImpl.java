@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unionbigdata.teaching.common.BusinessException;
 import com.unionbigdata.teaching.common.ErrorCode;
 import com.unionbigdata.teaching.dto.McpServerSaveRequest;
+import com.unionbigdata.teaching.entity.AgentEntity;
 import com.unionbigdata.teaching.entity.AgentMcpEntity;
 import com.unionbigdata.teaching.entity.AgentToolEntity;
 import com.unionbigdata.teaching.entity.EntityTagEntity;
@@ -22,6 +23,7 @@ import com.unionbigdata.teaching.enums.McpServerStatus;
 import com.unionbigdata.teaching.enums.ToolType;
 import com.unionbigdata.teaching.enums.TransportType;
 import com.unionbigdata.teaching.enums.Visibility;
+import com.unionbigdata.teaching.mapper.AgentMapper;
 import com.unionbigdata.teaching.mapper.AgentMcpMapper;
 import com.unionbigdata.teaching.mapper.AgentToolMapper;
 import com.unionbigdata.teaching.mapper.EntityTagMapper;
@@ -81,6 +83,7 @@ public class McpServerServiceImpl implements IMcpServerService {
     private final ToolMapper toolMapper;
     private final TagMapper tagMapper;
     private final EntityTagMapper entityTagMapper;
+    private final AgentMapper agentMapper;
     private final AgentMcpMapper agentMcpMapper;
     private final AgentToolMapper agentToolMapper;
     private final SysUserMapper sysUserMapper;
@@ -91,6 +94,7 @@ public class McpServerServiceImpl implements IMcpServerService {
                                 ToolMapper toolMapper,
                                 TagMapper tagMapper,
                                 EntityTagMapper entityTagMapper,
+                                AgentMapper agentMapper,
                                 AgentMcpMapper agentMcpMapper,
                                 AgentToolMapper agentToolMapper,
                                 SysUserMapper sysUserMapper,
@@ -100,6 +104,7 @@ public class McpServerServiceImpl implements IMcpServerService {
         this.toolMapper = toolMapper;
         this.tagMapper = tagMapper;
         this.entityTagMapper = entityTagMapper;
+        this.agentMapper = agentMapper;
         this.agentMcpMapper = agentMcpMapper;
         this.agentToolMapper = agentToolMapper;
         this.sysUserMapper = sysUserMapper;
@@ -304,6 +309,9 @@ public class McpServerServiceImpl implements IMcpServerService {
         entity.setUpdatedBy(uid);
         mcpServerMapper.updateById(entity);
         replaceTags(id, normalizeTags(vo.getTags()));
+        if (Objects.equals(entity.getIsPublic(), Visibility.PRIVATE.code())) {
+            unbindNonOwnerAgents(entity.getId(), entity.getUserId());
+        }
     }
 
     @Override
@@ -354,6 +362,7 @@ public class McpServerServiceImpl implements IMcpServerService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void updatePublic(Long id, Integer isPublic, Long currentUserId) {
         if (!Visibility.isValid(isPublic)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "isPublic 只能为 0（私密）或 1（公开）");
@@ -361,6 +370,49 @@ public class McpServerServiceImpl implements IMcpServerService {
         McpServerEntity entity = requireOwner(id, currentUserId);
         entity.setIsPublic(isPublic);
         mcpServerMapper.updateById(entity);
+        if (Visibility.PRIVATE.code() == isPublic) {
+            unbindNonOwnerAgents(entity.getId(), entity.getUserId());
+        }
+    }
+
+    /**
+     * 当 MCP 服务改为私密时，自动解除非拥有者名下 Agent 对该服务的挂载与对应工具授权，
+     * 防止他人先前在公开期挂载的 Agent 继续访问私密服务。
+     */
+    private void unbindNonOwnerAgents(Long serverId, Long ownerUserId) {
+        List<AgentMcpEntity> links = agentMcpMapper.selectList(new LambdaQueryWrapper<AgentMcpEntity>()
+                .eq(AgentMcpEntity::getMcpServerId, serverId));
+        if (links.isEmpty()) {
+            return;
+        }
+        List<Long> boundAgentIds = links.stream()
+                .map(AgentMcpEntity::getAgentId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (boundAgentIds.isEmpty()) {
+            return;
+        }
+        List<Long> nonOwnerAgentIds = agentMapper.selectByIds(boundAgentIds).stream()
+                .filter(agent -> !Objects.equals(agent.getUserId(), ownerUserId))
+                .map(AgentEntity::getId)
+                .toList();
+        if (nonOwnerAgentIds.isEmpty()) {
+            return;
+        }
+        agentMcpMapper.delete(new LambdaQueryWrapper<AgentMcpEntity>()
+                .eq(AgentMcpEntity::getMcpServerId, serverId)
+                .in(AgentMcpEntity::getAgentId, nonOwnerAgentIds));
+
+        List<ToolEntity> serverTools = toolMapper.selectList(new LambdaQueryWrapper<ToolEntity>()
+                .select(ToolEntity::getId)
+                .eq(ToolEntity::getMcpServerId, serverId));
+        if (!serverTools.isEmpty()) {
+            List<Long> toolIds = serverTools.stream().map(ToolEntity::getId).toList();
+            agentToolMapper.delete(new LambdaQueryWrapper<AgentToolEntity>()
+                    .in(AgentToolEntity::getAgentId, nonOwnerAgentIds)
+                    .in(AgentToolEntity::getToolId, toolIds));
+        }
     }
 
     @Override

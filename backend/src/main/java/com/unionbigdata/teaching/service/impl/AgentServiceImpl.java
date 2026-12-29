@@ -355,7 +355,7 @@ public class AgentServiceImpl implements IAgentService {
             if (server == null) {
                 throw new BusinessException(ErrorCode.NOT_FOUND, "MCP 服务不存在：" + serverId);
             }
-            if (!Objects.equals(server.getUserId(), currentUserId)) {
+            if (!Objects.equals(server.getUserId(), currentUserId) && !Integer.valueOf(Flag.ON).equals(server.getIsPublic())) {
                 throw forbidden("无权挂载该 MCP 服务：" + serverId);
             }
             if (server.getStatus() == null || server.getStatus() != 1) {
