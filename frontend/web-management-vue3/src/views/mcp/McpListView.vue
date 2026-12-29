@@ -584,30 +584,33 @@ onMounted(() => {
 
 .mcp-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
   min-height: 180px;
 }
 
 .empty-wrap {
   grid-column: 1 / -1;
-  padding: 24px 0;
+  padding: 32px 0;
 }
 
 .mcp-card {
   display: flex;
   flex-direction: column;
-  background: #fff;
-  border: 1px solid var(--app-border);
-  border-radius: 12px;
-  padding: 16px 18px 14px;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
-  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+  background: var(--surface-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px 15px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .mcp-card:hover {
-  border-color: #cdd7f9;
-  box-shadow: 0 6px 20px rgba(79, 110, 247, 0.1);
+  transform: translateY(-2px);
+  border-color: var(--brand-border);
+  box-shadow: var(--shadow-md);
 }
 
 .card-top {
@@ -628,17 +631,17 @@ onMounted(() => {
 .mcp-name {
   font-weight: 600;
   font-size: 15px;
-  color: #111827;
+  color: var(--text-primary);
   line-height: 1.4;
   word-break: break-all;
 }
 
 .card-desc {
   margin: 8px 0 10px;
-  min-height: 38px;
-  color: #6b7280;
-  font-size: 12.5px;
-  line-height: 1.55;
+  min-height: 40px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -648,13 +651,13 @@ onMounted(() => {
 .card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  min-height: 22px;
+  gap: 5px;
+  min-height: 24px;
   margin-bottom: 10px;
 }
 
 .muted {
-  color: #c0c4cc;
+  color: var(--text-faint);
   font-size: 12px;
 }
 
@@ -662,10 +665,11 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px 12px;
-  padding: 10px 0;
-  border-top: 1px dashed #e8ebf2;
-  border-bottom: 1px dashed #e8ebf2;
-  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid #edf1f7;
+  margin-bottom: 12px;
 }
 
 .meta-item {

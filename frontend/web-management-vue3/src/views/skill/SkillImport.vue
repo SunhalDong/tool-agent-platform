@@ -426,87 +426,121 @@ function goBack() {
   align-items: center;
   gap: 12px;
 }
+
 .page-header h2 {
   margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
 }
+
 .tip-bar {
-  background: #fff;
-  border-radius: 6px;
-  padding: 8px 14px;
-  font-size: 12px;
-  color: #888;
-  margin-bottom: 12px;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #3730a3;
+  margin-bottom: 16px;
 }
+
 .layout {
   display: grid;
   grid-template-columns: 340px 1fr;
   gap: 16px;
 }
+
 .left-panel,
 .right-panel {
-  background: #fff;
-  border-radius: 8px;
-  padding: 16px;
+  background: var(--surface-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 18px 20px;
 }
+
 .panel-title {
+  font-size: 15px;
   font-weight: 600;
+  color: var(--text-primary);
   margin-bottom: 12px;
 }
+
 .panel-title-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
 }
+
 .panel-title-row .panel-title {
   margin-bottom: 0;
 }
+
 .upload-box {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
+
 .uploading {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #409eff;
+  color: var(--brand);
+  font-size: 13px;
   margin-bottom: 8px;
 }
+
 .pkg-name {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   font-size: 13px;
-  color: #333;
-  margin-bottom: 8px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-bottom: 10px;
 }
+
 .tree-toolbar {
   margin-bottom: 10px;
 }
+
 .tree-wrapper {
-  border: 1px solid #f0f0f0;
-  border-radius: 6px;
+  border: 1px solid var(--app-border);
+  background: var(--surface-subtle);
+  border-radius: 10px;
   padding: 8px;
   min-height: 420px;
   max-height: 620px;
   overflow: auto;
 }
+
 .tree-node {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-size: 13px;
+  color: var(--text-body);
 }
+
 .tree-node.active {
-  color: #409eff;
+  color: var(--brand);
   font-weight: 600;
 }
+
 .node-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 220px;
 }
+
 .skill-form :deep(.el-form-item__label) {
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--text-body);
 }
 </style>

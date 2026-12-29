@@ -1,20 +1,23 @@
 <template>
   <div class="skill-list-page">
-    <div class="header">
-      <h2>Skills</h2>
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Skills 管理</h1>
+        <p class="page-subtitle">管理可复用的任务规则与技能包，支持在线编写与 ZIP 导入并挂载到对话 Agent</p>
+      </div>
       <div class="actions">
-        <el-button type="primary" @click="goCreate">
-          <el-icon><Plus /></el-icon>
-          新建 Skill
-        </el-button>
         <el-button @click="goImport">
           <el-icon><Upload /></el-icon>
           导入 Skill 包
         </el-button>
+        <el-button type="primary" @click="goCreate">
+          <el-icon><Plus /></el-icon>
+          新建 Skill
+        </el-button>
       </div>
     </div>
 
-    <div class="filters">
+    <div class="panel filter-bar filters">
       <el-radio-group v-model="activeTab" @change="handleTabChange">
         <el-radio-button value="all">全部</el-radio-button>
         <el-radio-button value="public">已公开</el-radio-button>
@@ -500,106 +503,114 @@ onMounted(async () => {
 
 <style scoped>
 .skill-list-page {
-  padding: 20px;
-  max-width: 1400px;
-  margin: 0 auto;
-}
-.header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
+  flex-direction: column;
 }
-.header h2 {
-  margin: 0;
-}
+
 .actions {
   display: flex;
   gap: 8px;
 }
+
 .filters {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 12px;
 }
+
 .search-tag-group {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
+
 .view-switch :deep(.el-radio-button__inner) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
+
 .view-label {
   font-size: 12px;
 }
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 16px;
-  min-height: 200px;
+  min-height: 180px;
 }
+
 .table-wrapper {
-  background: #fff;
-  border-radius: 8px;
-  padding: 12px;
+  background: var(--surface-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 14px;
   min-height: 200px;
 }
+
 .name-cell {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
+
 .name-text {
   font-weight: 600;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .sub-text {
   font-size: 12px;
-  color: #888;
+  color: var(--app-muted);
   margin-top: 2px;
 }
+
 .tags-cell {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
+
 .no-tags {
   font-size: 12px;
-  color: #bbb;
+  color: var(--text-faint);
 }
+
 .switch-col {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
+
 .switch-item {
   display: flex;
   align-items: center;
   gap: 6px;
 }
+
 .switch-label {
   font-size: 12px;
-  color: #666;
+  color: var(--text-secondary);
 }
+
 .table-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
+
 .pagination {
   display: flex;
   justify-content: flex-end;
-  margin-top: 20px;
+  margin-top: 18px;
 }
 </style>

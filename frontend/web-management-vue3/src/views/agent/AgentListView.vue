@@ -446,28 +446,32 @@ onMounted(() => {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
-  padding: 6px 2px 0;
+  padding: 2px 2px 0;
 }
 
 .page-heading h1 {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 700;
-  color: #111827;
-  letter-spacing: -0.3px;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .page-heading p {
   margin-top: 6px;
-  color: #6b7280;
+  color: var(--app-muted);
   font-size: 13px;
 }
 
 .panel {
-  background: #ffffff;
-  border: 1px solid #e9ecf5;
-  border-radius: 14px;
-  box-shadow: 0 4px 20px rgba(24, 39, 75, 0.035);
+  background: var(--surface-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .filter-panel {
@@ -475,7 +479,7 @@ onMounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 16px 18px;
+  padding: 14px 16px;
 }
 
 .keyword-input {
@@ -483,7 +487,7 @@ onMounted(() => {
 }
 
 .status-select {
-  width: 150px;
+  width: 148px;
 }
 
 .tag-select {
@@ -495,26 +499,27 @@ onMounted(() => {
 }
 
 .empty-panel {
-  padding: 40px 0;
+  padding: 44px 0;
 }
 
 .agent-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 16px;
 }
 
 .agent-card {
-  padding: 20px 20px 16px;
+  padding: 18px 20px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .agent-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 26px rgba(24, 39, 75, 0.09);
+  border-color: var(--brand-border);
+  box-shadow: var(--shadow-md);
 }
 
 .card-head {
@@ -527,7 +532,7 @@ onMounted(() => {
 .card-identity {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -535,12 +540,13 @@ onMounted(() => {
   width: 42px;
   height: 42px;
   flex-shrink: 0;
-  border-radius: 12px;
+  border-radius: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #4f46e5;
-  background: linear-gradient(135deg, #eef2ff, #e9e7ff);
+  color: #ffffff;
+  background: var(--brand-gradient);
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.24);
   font-weight: 700;
   font-size: 16px;
 }
@@ -549,9 +555,10 @@ onMounted(() => {
   width: 42px;
   height: 42px;
   flex-shrink: 0;
-  border-radius: 12px;
+  border-radius: 11px;
   object-fit: cover;
-  background: #f3f4f8;
+  background: var(--surface-muted);
+  border: 1px solid var(--app-border);
 }
 
 .card-title {
@@ -559,9 +566,9 @@ onMounted(() => {
 }
 
 .card-title h3 {
-  font-size: 16px;
-  color: #172033;
-  font-weight: 700;
+  font-size: 15px;
+  color: var(--text-primary);
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -570,8 +577,8 @@ onMounted(() => {
 .agent-type {
   display: block;
   margin-top: 3px;
-  color: #96a0b5;
-  font-size: 11px;
+  color: var(--text-faint);
+  font-size: 12px;
 }
 
 .visibility-control {
@@ -586,13 +593,13 @@ onMounted(() => {
 }
 
 .publish-time {
-  color: #9aa3b5;
-  font-size: 11px;
+  color: var(--text-faint);
+  font-size: 12px;
 }
 
 .card-desc {
   min-height: 42px;
-  color: #5f6b80;
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.65;
   display: -webkit-box;
@@ -609,12 +616,14 @@ onMounted(() => {
 }
 
 .card-meta {
-  padding-top: 10px;
-  border-top: 1px solid #f0f2f8;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid #edf1f7;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  color: #59657a;
+  gap: 6px;
+  color: var(--text-body);
   font-size: 12px;
 }
 
@@ -625,7 +634,7 @@ onMounted(() => {
 }
 
 .meta-label {
-  color: #99a3b7;
+  color: var(--app-muted);
 }
 
 .card-footer {
@@ -634,6 +643,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 8px;
   padding-top: 4px;
+  margin-top: auto;
 }
 
 .card-actions {
@@ -649,6 +659,6 @@ onMounted(() => {
 }
 
 .muted {
-  color: #a0a8b8;
+  color: var(--text-faint);
 }
 </style>
