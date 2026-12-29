@@ -46,7 +46,8 @@ export function deleteSkill(id: number | string): Promise<void> {
 export function uploadZip(file: File): Promise<SkillUploadResult> {
   const formData = new FormData()
   formData.append('file', file)
-  return post<SkillUploadResult>(`${SKILL}/upload-zip`, formData)
+  // 大 zip 上传 + 后端解压耗时较长，单独放宽到 3 分钟
+  return post<SkillUploadResult>(`${SKILL}/upload-zip`, formData, { timeout: 180000 })
 }
 
 export function getSkillTags(): Promise<string[]> {

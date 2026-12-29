@@ -12,6 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.NoHandlerFoundException;
@@ -78,6 +79,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> dataIntegrity(HttpServletRequest request, DataIntegrityViolationException e) {
         log.warn("数据完整性约束失败：{}", e.getMessage());
         return jsonError(request, Result.error(ErrorCode.CONFLICT, "数据不符合约束或与现有记录冲突"));
+    }
+
+    /** 上传文件超过 spring.servlet.multipart 上限 */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Result<Void>> maxUploadSize(HttpServletRequest request, MaxUploadSizeExceededException e) {
+        log.warn("上传文件过大：{}", e.getMessage());
+        return jsonError(request, Result.error(ErrorCode.BAD_REQUEST, "上传文件过大，请压缩后重试（单文件与总大小上限 100MB）"));
     }
 
     /** 接口不存在：URL 写错时抛出，返回 404 */
