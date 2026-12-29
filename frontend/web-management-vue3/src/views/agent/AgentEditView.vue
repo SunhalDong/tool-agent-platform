@@ -5,7 +5,13 @@ import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus'
 import { ArrowLeft, Bottom, Delete, Plus, Top } from '@element-plus/icons-vue'
 import TagPicker from '@/components/agent/TagPicker.vue'
-import { createConversation, stopGeneration, streamChat } from '@/api/conversation'
+import {
+  createConversation,
+  stopGeneration,
+  streamChat,
+  type ActiveSkillVO,
+  type ActiveToolVO,
+} from '@/api/conversation'
 import {
   bindAgentMcp,
   bindAgentSkills,
@@ -59,12 +65,32 @@ interface AgentForm {
   isPublic: number
 }
 
+interface DebugToolCall {
+  key: string
+  toolCallId?: string | null
+  toolName: string
+  toolArguments?: unknown
+  resultContent?: string | null
+  toolStatus?: number | null
+  durationMs?: number | null
+  errorMessage?: string | null
+}
+
 interface DebugMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   streaming?: boolean
   error?: boolean
+  tokenUsage?: number
+  toolCalls?: DebugToolCall[]
+  showTools?: boolean
+}
+
+const DEBUG_TOOL_STATUS_MAP: Record<number, { text: string; type: 'primary' | 'success' | 'danger' }> = {
+  0: { text: '执行中', type: 'primary' },
+  1: { text: '成功', type: 'success' },
+  2: { text: '失败', type: 'danger' },
 }
 
 const route = useRoute()
@@ -88,6 +114,8 @@ const debugMessages = ref<DebugMessage[]>([])
 const debugSending = ref(false)
 const debugConversationId = ref<number | null>(null)
 const debugMessagesRef = ref<HTMLElement | null>(null)
+const debugActiveSkills = ref<ActiveSkillVO[]>([])
+const debugActiveTools = ref<ActiveToolVO[]>([])
 let debugAbortController: AbortController | null = null
 
 const form = reactive<AgentForm>({
@@ -481,6 +509,54 @@ async function handleEnterChat() {
   }
 }
 
+const draftEnabledSkillNames = computed(() =>
+  skillBindings.value.filter((s) => s.enabled === FLAG.ON).map((s) => s.name),
+)
+
+const draftAuthorizedToolNames = computed(() => {
+  const idSet = new Set(authorizedToolIds.value)
+  const names: string[] = []
+  for (const server of mountedMcpServers.value) {
+    for (const tool of server.tools) {
+      if (idSet.has(tool.id)) names.push(tool.name)
+    }
+  }
+  for (const tool of options.value.standaloneTools) {
+    if (idSet.has(tool.id)) names.push(tool.name)
+  }
+  return names
+})
+
+const displayDebugSkills = computed(() =>
+  debugActiveSkills.value.length > 0
+    ? debugActiveSkills.value.map((s) => s.name)
+    : draftEnabledSkillNames.value,
+)
+
+const displayDebugTools = computed(() =>
+  debugActiveTools.value.length > 0
+    ? debugActiveTools.value.map((t) => t.name)
+    : draftAuthorizedToolNames.value,
+)
+
+function formatDebugJson(value: unknown): string {
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+function toggleDebugTools(message: DebugMessage) {
+  message.showTools = !message.showTools
+}
+
+function handleDebugEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.shiftKey) return
+  e.preventDefault()
+  void handleSendDebug()
+}
+
 async function scrollDebugToBottom() {
   await nextTick()
   const el = debugMessagesRef.value
@@ -490,6 +566,7 @@ async function scrollDebugToBottom() {
 function useDebugQuestion(question: string) {
   if (readOnly.value || debugSending.value) return
   debugInput.value = question
+  void handleSendDebug()
 }
 
 function resetDebugConversation() {
@@ -499,6 +576,8 @@ function resetDebugConversation() {
   }
   debugConversationId.value = null
   debugMessages.value = []
+  debugActiveSkills.value = []
+  debugActiveTools.value = []
   debugInput.value = ''
 }
 
@@ -536,13 +615,67 @@ async function handleSendDebug() {
     debugInput.value = ''
     debugMessages.value.push(
       { id: userTempId, role: 'user', content },
-      { id: assistantTempId, role: 'assistant', content: '', streaming: true },
+      { id: assistantTempId, role: 'assistant', content: '', streaming: true, toolCalls: [], showTools: false },
     )
     await scrollDebugToBottom()
 
     debugAbortController = new AbortController()
     await streamChat(conversationId, content, {
       signal: debugAbortController.signal,
+      onStart: (payload) => {
+        if (Array.isArray(payload?.activeSkills)) {
+          debugActiveSkills.value = payload.activeSkills
+        }
+        if (Array.isArray(payload?.activeTools)) {
+          debugActiveTools.value = payload.activeTools
+        }
+      },
+      onToolCall: (toolMsg) => {
+        const target = debugMessages.value.find((item) => item.id === assistantTempId)
+        if (!target || !toolMsg) return
+        if (!target.toolCalls) target.toolCalls = []
+        target.toolCalls.push({
+          key: toolMsg.toolCallId || `call-${Date.now()}-${target.toolCalls.length}`,
+          toolCallId: toolMsg.toolCallId,
+          toolName: toolMsg.toolName || '未知工具',
+          toolArguments: toolMsg.toolArguments,
+          toolStatus: toolMsg.toolStatus ?? 0,
+          durationMs: toolMsg.durationMs ?? null,
+          errorMessage: toolMsg.errorMessage ?? null,
+        })
+        void scrollDebugToBottom()
+      },
+      onToolResult: (resultMsg) => {
+        const target = debugMessages.value.find((item) => item.id === assistantTempId)
+        if (!target || !resultMsg) return
+        if (!target.toolCalls) target.toolCalls = []
+        const matched = resultMsg.toolCallId
+          ? target.toolCalls.find((c) => c.toolCallId === resultMsg.toolCallId)
+          : undefined
+        if (matched) {
+          matched.resultContent = resultMsg.content ?? matched.resultContent
+          if (resultMsg.toolStatus !== null && resultMsg.toolStatus !== undefined) {
+            matched.toolStatus = resultMsg.toolStatus
+          }
+          if (resultMsg.durationMs !== null && resultMsg.durationMs !== undefined) {
+            matched.durationMs = resultMsg.durationMs
+          }
+          if (resultMsg.errorMessage) {
+            matched.errorMessage = resultMsg.errorMessage
+          }
+        } else {
+          target.toolCalls.push({
+            key: resultMsg.toolCallId || `result-${Date.now()}`,
+            toolCallId: resultMsg.toolCallId,
+            toolName: resultMsg.toolName || '未知工具',
+            resultContent: resultMsg.content ?? null,
+            toolStatus: resultMsg.toolStatus ?? 1,
+            durationMs: resultMsg.durationMs ?? null,
+            errorMessage: resultMsg.errorMessage ?? null,
+          })
+        }
+        void scrollDebugToBottom()
+      },
       onDelta: (payload) => {
         const target = debugMessages.value.find((item) => item.id === assistantTempId)
         if (!target || !payload?.content) return
@@ -553,6 +686,7 @@ async function handleSendDebug() {
         const target = debugMessages.value.find((item) => item.id === assistantTempId)
         if (!target) return
         if (payload?.content !== undefined) target.content = payload.content
+        if (payload?.tokenUsage !== undefined) target.tokenUsage = payload.tokenUsage
         target.streaming = false
       },
       onStopped: (payload) => {
@@ -944,8 +1078,28 @@ function goBack() {
                 <span v-else class="preview-avatar">{{ (form.name || 'A').slice(0, 1) }}</span>
                 <div>
                   <strong>{{ form.name || '未命名 Agent' }}</strong>
-                  <span>{{ agentTypeLabel(form.agentType) }}</span>
+                  <span>{{ agentTypeLabel(form.agentType) }} · {{ form.modelName || '未选模型' }}</span>
                 </div>
+              </div>
+              <div v-if="displayDebugSkills.length || displayDebugTools.length" class="debug-cap-tags">
+                <el-tooltip
+                  v-if="displayDebugSkills.length"
+                  :content="`生效 Skill：${displayDebugSkills.join('、')}`"
+                  placement="top"
+                >
+                  <el-tag type="success" effect="plain" size="small">
+                    Skill {{ displayDebugSkills.length }}
+                  </el-tag>
+                </el-tooltip>
+                <el-tooltip
+                  v-if="displayDebugTools.length"
+                  :content="`已授权 MCP 工具：${displayDebugTools.join('、')}`"
+                  placement="top"
+                >
+                  <el-tag type="warning" effect="plain" size="small">
+                    MCP {{ displayDebugTools.length }}
+                  </el-tag>
+                </el-tooltip>
               </div>
               <div class="preview-bubble">
                 {{ form.openingMessage || '暂无开场白' }}
@@ -966,15 +1120,73 @@ function goBack() {
                 <div
                   v-for="message in debugMessages"
                   :key="message.id"
-                  class="debug-message"
-                  :class="[message.role, { streaming: message.streaming, error: message.error }]"
+                  class="debug-message-wrap"
+                  :class="message.role"
                 >
-                  <span v-if="message.streaming && !message.content" class="debug-thinking">思考中...</span>
-                  <template v-else>{{ message.content }}</template>
+                  <div
+                    class="debug-message"
+                    :class="[message.role, { streaming: message.streaming, error: message.error }]"
+                  >
+                    <span v-if="message.streaming && !message.content" class="debug-thinking">
+                      {{
+                        message.toolCalls?.some((c) => c.toolStatus === 0)
+                          ? '正在调用 MCP 工具...'
+                          : '思考中...'
+                      }}
+                    </span>
+                    <template v-else>{{ message.content }}</template>
+                  </div>
+
+                  <div
+                    v-if="message.role === 'assistant' && ((message.toolCalls && message.toolCalls.length > 0) || (message.tokenUsage && message.tokenUsage > 0))"
+                    class="debug-msg-meta"
+                  >
+                    <button
+                      v-if="message.toolCalls && message.toolCalls.length > 0"
+                      type="button"
+                      class="debug-tool-badge"
+                      :class="{ running: message.toolCalls.some((c) => c.toolStatus === 0) }"
+                      @click="toggleDebugTools(message)"
+                    >
+                      <span class="debug-tool-dot" />
+                      {{
+                        message.toolCalls.some((c) => c.toolStatus === 0)
+                          ? `正在调用工具 (${message.toolCalls.length})...`
+                          : `本次调用了 ${message.toolCalls.length} 个工具 · ${message.showTools ? '收起' : '详情'}`
+                      }}
+                    </button>
+                    <span v-if="message.tokenUsage && message.tokenUsage > 0" class="debug-token-text">
+                      Tokens: {{ message.tokenUsage }}
+                    </span>
+                  </div>
+
+                  <div
+                    v-if="message.showTools && message.toolCalls && message.toolCalls.length > 0"
+                    class="debug-tool-panel"
+                  >
+                    <div v-for="call in message.toolCalls" :key="call.key" class="debug-tool-item">
+                      <div class="debug-tool-head">
+                        <span class="debug-tool-name">{{ call.toolName }}</span>
+                        <el-tag
+                          v-if="call.toolStatus !== null && call.toolStatus !== undefined && DEBUG_TOOL_STATUS_MAP[call.toolStatus]"
+                          :type="DEBUG_TOOL_STATUS_MAP[call.toolStatus]!.type"
+                          size="small"
+                        >
+                          {{ DEBUG_TOOL_STATUS_MAP[call.toolStatus]!.text }}
+                        </el-tag>
+                        <span v-if="call.durationMs !== null && call.durationMs !== undefined" class="debug-tool-ms">
+                          {{ call.durationMs }} ms
+                        </span>
+                      </div>
+                      <pre v-if="call.toolArguments">{{ formatDebugJson(call.toolArguments) }}</pre>
+                      <pre v-if="call.resultContent">{{ call.resultContent }}</pre>
+                      <pre v-if="call.errorMessage" class="debug-tool-err">{{ call.errorMessage }}</pre>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="debug-toolbar">
-                <span>{{ debugConversationId ? '调试会话已创建' : '发送首条消息后自动创建调试会话' }}</span>
+                <span>{{ debugConversationId ? `调试会话 #${debugConversationId}` : '发送首条消息后自动创建调试会话' }}</span>
                 <el-button
                   text
                   size="small"
@@ -989,7 +1201,8 @@ function goBack() {
                 type="textarea"
                 :rows="3"
                 :disabled="readOnly || debugSending"
-                :placeholder="readOnly ? '只读模式不可调试' : '输入调试问题，发送前会自动保存当前草稿'"
+                :placeholder="readOnly ? '只读模式不可调试' : '输入调试问题，Enter 发送，Shift+Enter 换行'"
+                @keydown.enter="handleDebugEnter"
               />
               <div class="debug-actions">
                 <el-button v-if="debugSending" type="danger" plain @click="handleStopDebug">停止生成</el-button>
@@ -1523,11 +1736,17 @@ function goBack() {
   opacity: 0.7;
 }
 
+.debug-cap-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .debug-messages {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  max-height: 260px;
+  gap: 10px;
+  max-height: 360px;
   overflow-y: auto;
   padding: 10px 2px;
   border-top: 1px solid #eef0f6;
@@ -1535,29 +1754,43 @@ function goBack() {
   scroll-behavior: smooth;
 }
 
+.debug-message-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 94%;
+}
+
+.debug-message-wrap.user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.debug-message-wrap.assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
 .debug-message {
-  max-width: 92%;
-  padding: 9px 11px;
+  padding: 9px 12px;
   border-radius: 11px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .debug-message.user {
-  align-self: flex-end;
   border-bottom-right-radius: 3px;
   background: #4f46e5;
   color: #fff;
 }
 
 .debug-message.assistant {
-  align-self: flex-start;
   border: 1px solid #e6e8f5;
   border-bottom-left-radius: 3px;
   background: #fff;
-  color: #3e4a61;
+  color: #1f2937;
 }
 
 .debug-message.assistant.streaming::after {
@@ -1577,13 +1810,114 @@ function goBack() {
   color: #9aa3b5;
 }
 
+.debug-msg-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.debug-tool-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid #f3d19e;
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.debug-tool-badge.running {
+  background: #eef2ff;
+  border-color: #a59ff4;
+  color: #4f46e5;
+}
+
+.debug-tool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.debug-token-text {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.debug-tool-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #f8f9fc;
+  border: 1px solid #e7eaf3;
+}
+
+.debug-tool-item {
+  background: #ffffff;
+  border: 1px solid #e7eaf3;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.debug-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.debug-tool-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #172033;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.debug-tool-ms {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.debug-tool-item pre {
+  margin: 4px 0 0;
+  padding: 6px;
+  border-radius: 4px;
+  background: #f5f7fb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #374151;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.debug-tool-err {
+  color: #dc2626;
+}
+
 .debug-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   min-height: 24px;
-  color: #9aa3b5;
-  font-size: 11px;
+  color: #6b7280;
+  font-size: 12px;
 }
 
 .debug-actions {
@@ -1602,8 +1936,8 @@ function goBack() {
 }
 
 .debug-tip {
-  color: #9aa3b5;
-  font-size: 11px;
+  color: #6b7280;
+  font-size: 12px;
   line-height: 1.6;
 }
 

@@ -57,8 +57,8 @@ export function get<T>(url: string, params?: Record<string, unknown>): Promise<T
   return http.get(url, { params }) as unknown as Promise<T>
 }
 
-export function post<T>(url: string, data?: unknown): Promise<T> {
-  return http.post(url, data) as unknown as Promise<T>
+export function post<T>(url: string, data?: unknown, config?: { timeout?: number }): Promise<T> {
+  return http.post(url, data, config) as unknown as Promise<T>
 }
 
 export function put<T>(url: string, data?: unknown): Promise<T> {

@@ -51,7 +51,7 @@ public class McpServerController {
     }
 
     @Operation(summary = "分页查询 MCP 服务列表",
-            description = "支持关键字（名称/简介）、标签名、启用状态、连接状态（health：ok 可用 / fail 异常 / none 待检测）筛选")
+            description = "支持关键字（名称/简介）、标签名、启用状态、连接状态（health：ok 可用 / fail 异常 / none 待检测）筛选；只返回公开的或自己创建的 MCP 服务（私密仅拥有者可见）")
     @GetMapping("/page")
     public Result<IPage<McpServerVO>> page(
             @Parameter(description = "页码，从 1 开始") @RequestParam(defaultValue = "1") long page,
@@ -59,14 +59,16 @@ public class McpServerController {
             @Parameter(description = "关键字，匹配名称或简介") @RequestParam(required = false) String keyword,
             @Parameter(description = "标签名") @RequestParam(required = false) String tag,
             @Parameter(description = "启用状态：0 禁用，1 启用") @RequestParam(required = false) Integer status,
-            @Parameter(description = "连接状态筛选：ok=可用，fail=异常，none=待检测") @RequestParam(required = false) String health) {
-        return Result.ok(mcpServerService.pageMcpServers(page, size, keyword, tag, status, health));
+            @Parameter(description = "连接状态筛选：ok=可用，fail=异常，none=待检测") @RequestParam(required = false) String health,
+            HttpServletRequest request) {
+        return Result.ok(mcpServerService.pageMcpServers(page, size, keyword, tag, status, health,
+                currentUserSupport.requireUserId(request)));
     }
 
     @Operation(summary = "查询 MCP 服务详情", description = "含标签、工具数量、拥有者、外部应用关联数、公开/私密等")
     @GetMapping("/{id}")
-    public Result<McpServerVO> detail(@PathVariable Long id) {
-        return Result.ok(mcpServerService.getMcpServer(id));
+    public Result<McpServerVO> detail(@PathVariable Long id, HttpServletRequest request) {
+        return Result.ok(mcpServerService.getMcpServer(id, currentUserSupport.requireUserId(request)));
     }
 
     @Operation(summary = "新建 MCP 服务", description = "content 为新记录 ID；名称必填（英文/数字/下划线 ≤15），简介必填（≤60），归属当前平台用户")
@@ -87,53 +89,53 @@ public class McpServerController {
 
     @Operation(summary = "删除 MCP 服务（归档）", description = "v3.1 约定：软删除为归档 status=2；自动解除 Agent 挂载与工具授权、停用工具，不物理删行")
     @DeleteMapping("/{id}")
-    public Result<Void> delete(@PathVariable Long id) {
-        mcpServerService.deleteMcpServer(id);
+    public Result<Void> delete(@PathVariable Long id, HttpServletRequest request) {
+        mcpServerService.deleteMcpServer(id, currentUserSupport.requireUserId(request));
         return Result.ok();
     }
 
     @Operation(summary = "启用 / 禁用 MCP 服务", description = "status：0 禁用，1 启用")
     @PutMapping("/{id}/status")
-    public Result<Void> updateStatus(@PathVariable Long id, @RequestParam Integer status) {
-        mcpServerService.updateStatus(id, status);
+    public Result<Void> updateStatus(@PathVariable Long id, @RequestParam Integer status, HttpServletRequest request) {
+        mcpServerService.updateStatus(id, status, currentUserSupport.requireUserId(request));
         return Result.ok();
     }
 
     @Operation(summary = "公开 / 私密切换（扩展）", description = "isPublic：0 私密（仅自己可见），1 公开（所有用户可见）")
     @PutMapping("/{id}/public")
-    public Result<Void> updatePublic(@PathVariable Long id, @RequestParam Integer isPublic) {
-        mcpServerService.updatePublic(id, isPublic);
+    public Result<Void> updatePublic(@PathVariable Long id, @RequestParam Integer isPublic, HttpServletRequest request) {
+        mcpServerService.updatePublic(id, isPublic, currentUserSupport.requireUserId(request));
         return Result.ok();
     }
 
     @Operation(summary = "发布 MCP 服务版本", description = "要求已同步至少 1 个启用中的工具；版本号从 1.0.0 起每次发布补丁位 +1，写入 published_version / published_at")
     @PostMapping("/{id}/publish")
-    public Result<String> publish(@PathVariable Long id) {
-        return Result.ok(mcpServerService.publishMcpServer(id));
+    public Result<String> publish(@PathVariable Long id, HttpServletRequest request) {
+        return Result.ok(mcpServerService.publishMcpServer(id, currentUserSupport.requireUserId(request)));
     }
 
     @Operation(summary = "测试连接", description = "成功返回工具数量与耗时；失败返回业务码 1006（MCP Server 连接失败）或 400（配置错误）")
     @PostMapping("/{id}/test")
-    public Result<McpTestResultVO> testConnection(@PathVariable Long id) {
-        return Result.ok(mcpServerService.testConnection(id));
+    public Result<McpTestResultVO> testConnection(@PathVariable Long id, HttpServletRequest request) {
+        return Result.ok(mcpServerService.testConnection(id, currentUserSupport.requireUserId(request)));
     }
 
     @Operation(summary = "获取并同步工具清单", description = "规范接口：GET。调用 MCP 服务 tools/list，写入 tool 表并返回最新工具列表；连接失败返回 1006")
     @GetMapping("/{id}/tool/sync")
-    public Result<List<ToolVO>> syncTools(@PathVariable Long id) {
-        return Result.ok(mcpServerService.syncTools(id));
+    public Result<List<ToolVO>> syncTools(@PathVariable Long id, HttpServletRequest request) {
+        return Result.ok(mcpServerService.syncTools(id, currentUserSupport.requireUserId(request)));
     }
 
     @Operation(summary = "查询某 MCP 服务的工具列表（扩展）", description = "读取已入库的 tool 记录，供前端工具列表/编辑页展示")
     @GetMapping("/{id}/tool")
-    public Result<List<ToolVO>> listTools(@PathVariable Long id) {
-        return Result.ok(mcpServerService.listTools(id));
+    public Result<List<ToolVO>> listTools(@PathVariable Long id, HttpServletRequest request) {
+        return Result.ok(mcpServerService.listTools(id, currentUserSupport.requireUserId(request)));
     }
 
-    @Operation(summary = "查询全部标签（扩展）", description = "用于筛选下拉和新建表单的标签候选项")
+    @Operation(summary = "查询可见标签（扩展）", description = "只返回当前用户可见的 MCP 服务关联的标签，用于筛选下拉和新建表单的标签候选项")
     @GetMapping("/tag")
-    public Result<List<TagVO>> listTags() {
-        return Result.ok(mcpServerService.listTags());
+    public Result<List<TagVO>> listTags(HttpServletRequest request) {
+        return Result.ok(mcpServerService.listTags(currentUserSupport.requireUserId(request)));
     }
 
     @Operation(summary = "选择 MCP 服务", description = "规范接口 /option。供 Agent 编排页使用：启用中的公开服务或自己的服务 + 其启用中的工具")

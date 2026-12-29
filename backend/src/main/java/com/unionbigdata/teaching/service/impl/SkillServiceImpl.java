@@ -22,13 +22,15 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -280,11 +282,12 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
                 .toAbsolutePath().normalize();
 
         int maxFiles = 2000;
+        long maxUncompressedBytes = 500L * 1024 * 1024; // 解压后总大小上限 500MB，防 zip bomb
         try {
             Files.createDirectories(rootDir);
 
-            byte[] zipBytes = file.getBytes();
-            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes), StandardCharsets.UTF_8)) {
+            long totalBytes = 0L;
+            try (ZipInputStream zis = new ZipInputStream(file.getInputStream(), StandardCharsets.UTF_8)) {
                 ZipEntry entry;
                 int count = 0;
                 while ((entry = zis.getNextEntry()) != null) {
@@ -311,7 +314,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
                         if (target.getParent() != null) {
                             Files.createDirectories(target.getParent());
                         }
-                        Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
+                        totalBytes = copyWithLimit(zis, target, maxUncompressedBytes - totalBytes);
                     }
                     zis.closeEntry();
                 }
@@ -429,6 +432,27 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         result.put("parsed", parsed);
         result.putAll(parsed);
         return result;
+    }
+
+    /** 流式拷贝单条解压条目，累计不超过 maxBytes，返回本次写入字节数。 */
+    private long copyWithLimit(InputStream in, Path target, long maxBytes) throws IOException {
+        if (maxBytes <= 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "解压后的 Skill 包过大，最多支持 500MB");
+        }
+        byte[] buffer = new byte[8192];
+        long written = 0L;
+        try (OutputStream out = Files.newOutputStream(target,
+                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                written += n;
+                if (written > maxBytes) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "解压后的 Skill 包过大，最多支持 500MB");
+                }
+                out.write(buffer, 0, n);
+            }
+        }
+        return written;
     }
 
     @SuppressWarnings("unchecked")

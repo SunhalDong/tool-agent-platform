@@ -15,6 +15,11 @@ spring:
     init:
       # 启动时执行 classpath:schema.sql（幂等建表）。改为 never 可关闭自动建表，改为手动执行。
       mode: always
+  servlet:
+    multipart:
+      # Skill 工具包 zip 可能较大，放宽单文件与总请求上限（Spring Boot 默认 1MB / 10MB）
+      max-file-size: 100MB
+      max-request-size: 100MB
 
 # MyBatis-Plus
 mybatis-plus:
