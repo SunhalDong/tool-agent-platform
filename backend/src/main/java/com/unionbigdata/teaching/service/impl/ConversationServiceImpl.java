@@ -88,6 +88,12 @@ public class ConversationServiceImpl implements IConversationService {
     private static final String DEFAULT_TITLE = "新对话";
     private static final long SSE_TIMEOUT_MS = 5 * 60 * 1000L;
     private static final int MAX_TOOL_CALLS_PER_TURN = 8;
+    /** 回传给模型的单次工具结果最大字符数（避免 12306 等大 JSON 直接把上下文撑爆到上万 Token） */
+    private static final int MAX_TOOL_RESULT_CHARS_FOR_MODEL = 8000;
+    /** 历史消息上下文最大总字符预算（防止多轮超长回答堆叠诱发模型复读退化） */
+    private static final int MAX_HISTORY_CHARS = 12000;
+    /** 流式复读熔断阈值：同一子句在尾部连续/高频重复达到该次数时自动止损 */
+    private static final int REPETITION_BREAKER_THRESHOLD = 4;
 
     private final ConversationMapper conversationMapper;
     private final MessageMapper messageMapper;
@@ -251,15 +257,16 @@ public class ConversationServiceImpl implements IConversationService {
         String baseUrl;
         String apiKey;
         String modelName;
+        ResolvedModelConfig resolvedModel = null;
         String provider = agent.getModelProvider() != null ? agent.getModelProvider().trim() : "";
-        if ("deepseek".equalsIgnoreCase(provider)) {
+        if (modelCatalogService.isKnownProvider(provider)) {
             String targetModel = (agent.getModelName() != null && !agent.getModelName().isBlank())
                     ? agent.getModelName().trim()
-                    : modelCatalogService.defaultModelId("deepseek");
-            ResolvedModelConfig resolved = modelCatalogService.resolveForCall("deepseek", targetModel);
-            baseUrl = resolved.baseUrl();
-            apiKey = resolved.apiKey();
-            modelName = resolved.modelId();
+                    : modelCatalogService.defaultModelId(provider);
+            resolvedModel = modelCatalogService.resolveForCall(provider, targetModel);
+            baseUrl = resolvedModel.baseUrl();
+            apiKey = resolvedModel.apiKey();
+            modelName = resolvedModel.modelId();
         } else {
             baseUrl = readEnvOrProp("MODEL_BASE_URL");
             apiKey = readEnvOrProp("MODEL_API_KEY");
@@ -306,8 +313,9 @@ public class ConversationServiceImpl implements IConversationService {
                         activeMcpTools.stream().map(bt -> bt.tool().getName()).toList());
             }
 
-            List<Message> promptMessages = buildPromptMessages(conversationId, agent, activeSkills, userSeq);
-            OpenAiChatOptions options = buildChatOptions(agent, modelName, toolCallbacks);
+            List<Message> promptMessages = buildPromptMessages(
+                    conversationId, agent, activeSkills, !activeMcpTools.isEmpty(), userSeq);
+            OpenAiChatOptions options = buildChatOptions(agent, modelName, toolCallbacks, resolvedModel);
             String normalizedBaseUrl = baseUrl.replaceAll("/+$", "");
             OpenAiApi.Builder apiBuilder = OpenAiApi.builder()
                     .baseUrl(normalizedBaseUrl)
@@ -413,11 +421,109 @@ public class ConversationServiceImpl implements IConversationService {
             String delta = chunk.getResult().getOutput().getText();
             if (delta != null && !delta.isEmpty()) {
                 generation.appendContent(delta);
+                String currentFull = generation.getFullContent();
+                String trimmedOnLoop = detectAndTrimRepetitionLoop(currentFull);
+                if (trimmedOnLoop != null) {
+                    abortOnRepetitionLoop(generation, trimmedOnLoop);
+                    return;
+                }
                 Map<String, Object> payload = new LinkedHashMap<>();
                 payload.put("content", delta);
                 sendSseEvent(generation.emitter, "delta", payload);
             }
         }
+    }
+
+    /**
+     * 检测模型流式输出是否陷入死循环复读（如反复重复同一句话）。
+     * 若命中，返回裁剪掉重复尾巴后的干净内容；未命中返回 null。
+     */
+    private String detectAndTrimRepetitionLoop(String text) {
+        if (text == null || text.length() < 120) {
+            return null;
+        }
+        // 1. 精确连续尾部重复检测：相同 12~120 字片段在末尾连续出现 4 次
+        int maxUnit = Math.min(120, text.length() / REPETITION_BREAKER_THRESHOLD);
+        for (int unitLen = 12; unitLen <= maxUnit; unitLen++) {
+            String unit = text.substring(text.length() - unitLen);
+            if (unit.isBlank()) {
+                continue;
+            }
+            int repeats = 1;
+            int pos = text.length() - unitLen;
+            while (pos - unitLen >= 0 && text.regionMatches(pos - unitLen, unit, 0, unitLen)) {
+                repeats++;
+                pos -= unitLen;
+            }
+            if (repeats >= REPETITION_BREAKER_THRESHOLD) {
+                return text.substring(0, pos + unitLen).trim();
+            }
+        }
+
+        // 2. 近似句式高频复读检测（兼容括号注释微调的交替复读）
+        int windowStart = Math.max(0, text.length() - 900);
+        String tail = text.substring(windowStart);
+        String[] rawClauses = tail.split("[。！？!?\\n]+");
+        Map<String, Integer> freq = new LinkedHashMap<>();
+        List<String> recentNormalized = new ArrayList<>();
+        for (String clause : rawClauses) {
+            // 去除括号附注与空白，提取主干句
+            String normalized = clause.replaceAll("[（(][^）)]{0,40}[）)]", "")
+                    .replaceAll("[\\s,，、；;：:\"'`]+", "")
+                    .trim();
+            if (normalized.length() >= 10) {
+                recentNormalized.add(normalized);
+            }
+        }
+        int checkCount = Math.min(12, recentNormalized.size());
+        String loopingCore = null;
+        for (int i = recentNormalized.size() - checkCount; i < recentNormalized.size(); i++) {
+            String key = recentNormalized.get(i);
+            int count = freq.merge(key, 1, Integer::sum);
+            if (count >= REPETITION_BREAKER_THRESHOLD) {
+                loopingCore = key;
+                break;
+            }
+        }
+        if (loopingCore == null) {
+            return null;
+        }
+        // 回退到该重复主干首次出现之后的位置截断
+        String anchor = loopingCore.substring(0, Math.min(10, loopingCore.length()));
+        int firstIdx = text.indexOf(anchor);
+        if (firstIdx < 0) {
+            return text.substring(0, Math.min(text.length(), 200)).trim();
+        }
+        int endOfFirstSentence = text.indexOf('。', firstIdx);
+        int cutPos = endOfFirstSentence > firstIdx ? endOfFirstSentence + 1 : firstIdx + anchor.length();
+        return text.substring(0, Math.min(cutPos, text.length())).trim();
+    }
+
+    private void abortOnRepetitionLoop(ActiveGeneration generation, String cleanPrefix) {
+        if (!generation.stopped.compareAndSet(false, true)) {
+            return;
+        }
+        log.warn("检测到模型输出陷入复读死循环，已自动熔断: conversationId={}, originalLen={}, trimmedLen={}",
+                generation.conversationId, generation.getFullContent().length(), cleanPrefix.length());
+        activeGenerations.remove(generation.conversationId, generation);
+        if (generation.disposable != null && !generation.disposable.isDisposed()) {
+            generation.disposable.dispose();
+        }
+        String finalContent = (cleanPrefix.isBlank() ? "" : cleanPrefix + "\n\n")
+                + "（检测到模型输出出现重复循环，已自动中止；请补充更具体的指令或开启新对话继续。）";
+        generation.setContent(finalContent);
+        Long assistantMsgId = saveAssistantMessageIfNeeded(generation);
+        int promptTokens = generation.promptTokens.get();
+        int completionTokens = generation.completionTokens.get();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("conversationId", generation.conversationId);
+        payload.put("messageId", assistantMsgId);
+        payload.put("content", finalContent);
+        payload.put("promptTokens", promptTokens);
+        payload.put("completionTokens", completionTokens);
+        payload.put("tokenUsage", promptTokens + completionTokens);
+        sendSseEvent(generation.emitter, "done", payload);
+        completeEmitterSafely(generation.emitter);
     }
 
     private void handleStreamComplete(ActiveGeneration generation) {
@@ -510,26 +616,39 @@ public class ConversationServiceImpl implements IConversationService {
     }
 
     private List<Message> buildPromptMessages(Long conversationId, AgentEntity agent,
-                                              List<SkillEntity> activeSkills, int maxSequenceInclusive) {
+                                              List<SkillEntity> activeSkills, boolean hasMcpTools,
+                                              int maxSequenceInclusive) {
         List<Message> messages = new ArrayList<>();
-        String systemPrompt = buildSystemPromptWithSkills(conversationId, agent, activeSkills);
+        String systemPrompt = buildSystemPromptWithSkills(conversationId, agent, activeSkills, hasMcpTools);
         if (!systemPrompt.isBlank()) {
             messages.add(new SystemMessage(systemPrompt));
         }
         int rounds = agent.getHistoryRounds() != null ? agent.getHistoryRounds() : 10;
         // 历史轮数 * 2 + 当前刚写入的 1 条用户消息
         int limit = Math.max(1, rounds * 2 + 1);
-        List<MessageEntity> recent = messageMapper.selectList(new LambdaQueryWrapper<MessageEntity>()
+        List<MessageEntity> recentDesc = messageMapper.selectList(new LambdaQueryWrapper<MessageEntity>()
                 .eq(MessageEntity::getConversationId, conversationId)
                 .eq(MessageEntity::getMessageType, "TEXT")
                 .le(MessageEntity::getSequence, maxSequenceInclusive)
                 .orderByDesc(MessageEntity::getSequence)
                 .last("LIMIT " + limit));
-        Collections.reverse(recent);
-        for (MessageEntity msg : recent) {
+
+        // 按总字符预算从最新往前保留上下文（至少保留当前最新用户消息，避免超长历史撑爆上下文诱发复读）
+        List<MessageEntity> kept = new ArrayList<>();
+        int totalChars = 0;
+        for (MessageEntity msg : recentDesc) {
             if (msg.getContent() == null) {
                 continue;
             }
+            int len = msg.getContent().length();
+            if (!kept.isEmpty() && totalChars + len > MAX_HISTORY_CHARS) {
+                break;
+            }
+            kept.add(msg);
+            totalChars += len;
+        }
+        Collections.reverse(kept);
+        for (MessageEntity msg : kept) {
             switch (msg.getRole()) {
                 case "system" -> messages.add(new SystemMessage(msg.getContent()));
                 case "assistant" -> messages.add(new AssistantMessage(msg.getContent()));
@@ -542,7 +661,8 @@ public class ConversationServiceImpl implements IConversationService {
         return messages;
     }
 
-    private String buildSystemPromptWithSkills(Long conversationId, AgentEntity agent, List<SkillEntity> activeSkills) {
+    private String buildSystemPromptWithSkills(Long conversationId, AgentEntity agent,
+                                               List<SkillEntity> activeSkills, boolean hasMcpTools) {
         StringBuilder sb = new StringBuilder();
         if (agent.getSystemPrompt() != null && !agent.getSystemPrompt().isBlank()) {
             sb.append(agent.getSystemPrompt().trim());
@@ -577,6 +697,15 @@ public class ConversationServiceImpl implements IConversationService {
                     sb.append("- 技能指令：\n").append(skill.getContent().trim()).append('\n');
                 }
             }
+        }
+
+        if (hasMcpTools) {
+            if (!sb.isEmpty()) {
+                sb.append("\n\n");
+            }
+            sb.append("## 工具调用规范\n")
+                    .append("1. 需要外部数据时请直接发起工具调用，不要在正文中反复声明“现在查询/重新查询”。\n")
+                    .append("2. 拿到工具结果后直接汇总结论答复用户，严禁重复相同语句。");
         }
         return sb.toString();
     }
@@ -830,7 +959,18 @@ public class ConversationServiceImpl implements IConversationService {
         messageMapper.insert(resultMsg);
         sendSseEvent(generation.emitter, "tool_result", toMessageVO(resultMsg));
 
-        return resultContent != null ? resultContent : "";
+        return truncateToolResultForModel(resultContent);
+    }
+
+    private String truncateToolResultForModel(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        if (raw.length() <= MAX_TOOL_RESULT_CHARS_FOR_MODEL) {
+            return raw;
+        }
+        return raw.substring(0, MAX_TOOL_RESULT_CHARS_FOR_MODEL)
+                + "\n...(工具返回内容过长已截断，原始共 " + raw.length() + " 字符，请仅基于以上已返回内容直接作答)";
     }
 
     private String resolveMcpProtocolToolName(ToolEntity tool) {
@@ -895,9 +1035,10 @@ public class ConversationServiceImpl implements IConversationService {
         }
     }
 
-    private OpenAiChatOptions buildChatOptions(AgentEntity agent, String modelName, List<ToolCallback> toolCallbacks) {
-        boolean deepThinking = Integer.valueOf(1).equals(agent.getDeepThinking());
-        boolean isDeepSeek = "deepseek".equalsIgnoreCase(agent.getModelProvider());
+    private OpenAiChatOptions buildChatOptions(AgentEntity agent, String modelName, List<ToolCallback> toolCallbacks,
+                                               ResolvedModelConfig resolvedModel) {
+        boolean supportsThinking = resolvedModel != null && resolvedModel.supportsThinking();
+        boolean deepThinking = supportsThinking && Integer.valueOf(1).equals(agent.getDeepThinking());
 
         OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder()
                 .model(modelName)
@@ -914,8 +1055,12 @@ public class ConversationServiceImpl implements IConversationService {
             int effectiveMaxTokens = deepThinking ? Math.max(maxTokens, 4096) : maxTokens;
             builder.maxTokens(effectiveMaxTokens);
         }
-        if (isDeepSeek) {
+        if (supportsThinking) {
             builder.extraBody(Map.of("thinking", Map.of("type", deepThinking ? "enabled" : "disabled")));
+        }
+        if (resolvedModel != null && resolvedModel.frequencyPenalty() != null) {
+            // 温和的频率惩罚可有效抑制长上下文下“重复同一句话”的退化死循环
+            builder.frequencyPenalty(resolvedModel.frequencyPenalty());
         }
         if (toolCallbacks != null && !toolCallbacks.isEmpty()) {
             builder.toolCallbacks(toolCallbacks);
@@ -1055,6 +1200,15 @@ public class ConversationServiceImpl implements IConversationService {
         private void appendContent(String delta) {
             synchronized (contentBuffer) {
                 contentBuffer.append(delta);
+            }
+        }
+
+        private void setContent(String content) {
+            synchronized (contentBuffer) {
+                contentBuffer.setLength(0);
+                if (content != null) {
+                    contentBuffer.append(content);
+                }
             }
         }
 

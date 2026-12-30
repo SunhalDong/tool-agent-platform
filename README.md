@@ -1,30 +1,44 @@
-# 智能体开发与工具集成平台（agent）
+# 智能体开发与工具集成平台（Agent Studio）
 
-实训项目：智能体开发与工具集成平台是一套面向大模型工程化落地的智能体应用系统。平台采用清晰的前后端分离架构，学生在基础框架上逐步实现 Agent 配置与发布、MCP 工具接入、Skill 技能管理、对话调试等模块。
+智能体开发与工具集成平台是一套面向大模型工程化落地的前后端分离智能体工作台系统，完整打通 **用户认证 → Agent 编排与实时调试 → MCP 工具协议接入 → Skill 技能包管理 → 流式对话与工具调用追踪** 全链路。
 
-当前仓库为基础框架：后端骨架与用户示例模块已就绪，前端为两套起步模板，业务功能按课程逐步实现。
+## 核心特性
+
+- **Agent 智能体编排与实时调试**：可视化配置系统提示词、模型厂商与采样参数（`temperature` / `topP` / `maxTokens` / 深度思考开关）、开场白与推荐问题；支持挂载 MCP 服务、逐工具粒度授权与 Skill 排序；编辑页右侧内置实时调试助手，草稿态即可试聊并展开查看 MCP 调用详情与 Token 消耗。
+- **对话管理工作台**：按 Agent 分组管理多会话，支持 SSE 流式输出、停止生成、消息点赞/点踩、AI 回复 Markdown 富文本渲染；右侧可收起独立分栏透明展示本会话的 **MCP 调用记录（入参/返回/耗时/状态）** 与 **已生效 Skill / MCP 清单**；内置上下文预算裁剪、工具结果裁剪、DeepSeek 频率惩罚与流式复读死循环熔断机制。
+- **MCP 服务管理**：基于 MCP Java SDK 0.17.0，支持 `STDIO`（含 `cwd` 工作目录）、`STREAMABLE_HTTP`、`SSE` 三种传输方式，支持连通性测试、工具清单自动同步、JSON 批量导入、版本发布与公开/私密权限隔离（改为私密时自动解除非拥有者 Agent 挂载与工具授权）。
+- **Skills 技能管理**：支持在线创建/编辑与标准 ZIP 技能包上传解压导入，支持卡片/列表双视图切换、启用/禁用与公开/私密控制，对话时按序将生效 Skill 动态注入系统提示词。
+- **统一磨砂玻璃 UI 与多标签会话隔离**：采用柔和磨砂玻璃（Glassmorphism）全站设计语言（含双栏登录页、磨砂吸顶导航与平台架构关于页）；前端登录态采用 `sessionStorage` 按浏览器标签页隔离，同浏览器多标签登录不同账号互不串号。
 
 ## 技术栈
 
 | 端 | 技术 |
 | --- | --- |
-| 后端 | JDK 17、Spring Boot 3.5.12、Spring AI 1.1.4（依赖已预置）、MyBatis-Plus 3.5.19、MySQL 8、Knife4j 5.0.0 |
-| 前端 | web-management-vue3：Vue 3.5 + Vite + TypeScript + Pinia + Vue Router + Element Plus |
-| 前端 | web-management-react：React 18 + React Router 6 + Ant Design 5 + Axios |
+| 后端 | JDK 17+（已在 JDK 21 验证）、Spring Boot 3.5.12、Spring AI 1.1.4、MCP Java SDK 0.17.0、MyBatis-Plus 3.5.19、MySQL 8 / 9、Knife4j 5.0.0 |
+| 前端 | `web-management-vue3`（主力前端）：Vue 3.5 + Vite + TypeScript + Pinia + Vue Router + Element Plus |
+| 前端 | `web-management-react`（起步模板）：React 18 + React Router 6 + Ant Design 5 + Axios |
+| 工具样例 | Node.js 零依赖 MCP 演示服务（`tools/mcp-demo`、`tools/mcp-utility-demo`） |
 | 原型 | Axure RP 11 |
 
 ## 目录结构
 
 ```
-agent/
-├── sql/init.sql                  # 建表脚本
-├── backend/                      # Spring Boot 后端
-│   ├── README.md                 #   后端说明：快速开始、分层约定、新增模块步骤
-│   ├── requests.http             #   接口调试脚本
+tool-agent-platform/
+├── sql/
+│   ├── init.sql                        # 完整建表脚本（含默认 admin 账号）
+│   ├── seed.sql                        # 演示种子数据
+│   ├── migration_prd_mcp_columns.sql   # 老库增补 mcp_server.is_public / cwd
+│   └── migration_agent_is_public.sql   # 老库增补 agent.is_public
+├── backend/                            # Spring Boot 后端（/api/v1~v4）
+│   ├── README.md                       #   后端说明：快速开始、分层约定
+│   ├── requests.http                   #   接口调试脚本
 │   └── src/
-├── frontend/                     # React / Vue3 前端
-│   ├── web-management-react
-│   └── web-management-vue3
+├── frontend/
+│   ├── web-management-vue3/            # Vue 3 主力管理端（磨砂玻璃全站 UI）
+│   └── web-management-react/           # React 起步模板
+├── tools/
+│   ├── mcp-demo/                       # MCP 演示服务（会话查询、知识库检索）
+│   └── mcp-utility-demo/               # MCP 实用工具演示服务（当前时间、计算器、模拟天气）
 └── document/
     └── 原型/
         ├── 智能体开发与工具集成平台.rp      # Axure 原型源文件
@@ -35,12 +49,58 @@ agent/
 
 | 步骤 | 操作 | 说明 |
 | --- | --- | --- |
-| 1 | 准备 MySQL 8 | 默认 `127.0.0.1:3306`，账号 `root / 123456`，库 `agent` 首次启动自动创建；不同环境用环境变量覆盖，见 `backend/README.md` |
-| 2 | 启动后端 | `cd backend` → `mvn spring-boot:run`，接口文档 <http://localhost:8080/doc.html> |
-| 3 | 启动前端（二选一） | `cd frontend/web-management-vue3` → `npm install` → `npm run dev`；或 `cd frontend/web-management-react` → `npm install` → `npm start` |
-| 4 | 查看原型 | 见 `document/原型/README.md` |
+| 1 | 准备 MySQL 8 / 9 | 默认 `127.0.0.1:3306`，账号 `root / 123456`，首次启动后端自动创建 `agent` 库并执行幂等 `schema.sql`（自动初始化默认账号 `admin / 123456`） |
+| 2 | 配置环境变量 | 按需配置数据库与模型环境变量（见下表），禁止将真实密钥写入代码仓库 |
+| 3 | 启动后端 | `cd backend` → `mvn spring-boot:run`，接口文档 <http://localhost:8080/doc.html> |
+| 4 | 启动前端 | `cd frontend/web-management-vue3` → `npm install` → `npm run dev` → 访问 <http://localhost:5173> |
 
-**前后端对接约定**：所有接口返回 `{ code, msg, content }`，`code` 为 `"200"` 表示成功。React 模板的 `src/service/index.js` 已按此约定封装 axios，开发时由 `src/setupProxy.js` 把 `/apiaem` 前缀的请求代理到 `http://localhost:8080`（去掉前缀后转发）。
+### 环境变量说明
+
+| 变量名 | 说明 | 默认值 |
+| --- | --- | --- |
+| `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_DB` | MySQL 连接地址与库名 | `127.0.0.1` / `3306` / `agent` |
+| `MYSQL_USER` / `MYSQL_PASSWORD` | MySQL 用户名与密码 | `root` / `123456` |
+| `DEEPSEEK_API_KEY` | DeepSeek API Key（Agent 选择 `deepseek` 厂商时生效） | 无（必填以调用 DeepSeek） |
+| `DEEPSEEK_BASE_URL` | DeepSeek API 根地址 | `https://api.deepseek.com` |
+| `MODEL_BASE_URL` / `MODEL_API_KEY` / `MODEL_ID` | OpenAI 兼容模型地址、密钥与默认模型标识 | 无（选择兼容厂商时使用） |
+
+**前后端对接约定**：所有接口统一返回 `{ code, msg, content }`，`code` 为 `"200"` 表示成功；Vue 3 前端由 `vite.config.ts` 将 `/api` 代理至 `http://localhost:8080`，登录后自动携带 `Authorization: Bearer <token>` 与 `X-User-Id`。
+
+## 对话管理、MCP / Skill 联动与全站 UI
+
+### 1. 对话管理接口（`/api/v2`）
+
+| 功能 | 方法 + 路径 | 说明 |
+| --- | --- | --- |
+| 创建会话 | `POST /api/v2/conversation` | 校验用户与 Agent 可见性（草稿态仅本人可调试） |
+| 查询会话列表 | `GET /api/v2/conversation` | 支持分页、关键字、`agentId` 筛选 |
+| 获取会话详情 | `GET /api/v2/conversation/{id}` | 返回会话信息、开场白、推荐问题、当前生效 `activeSkills` 与 `activeTools` |
+| 修改会话标题 | `PUT /api/v2/conversation/{id}` | 更新会话标题 |
+| 删除会话 | `DELETE /api/v2/conversation/{id}` | 级联清理历史消息 |
+| 获取历史消息 | `GET /api/v2/conversation/{id}/message` | 支持 `includeTool` 参数控制是否返回 `TOOL_CALL` / `TOOL_RESULT` |
+| 流式对话 | `POST /api/v2/conversation/{id}/chat` | SSE 流式推送 `start` / `tool_call` / `tool_result` / `delta` / `done` / `stopped` / `error` |
+| 中止生成 | `POST /api/v2/conversation/{id}/stop` | 中止进行中的流式生成并持久化已生成正文 |
+| 消息反馈 | `PUT /api/v2/message/{messageId}/feedback` | 支持 `1`（点赞）、`-1`（点踩）、`null`（取消） |
+
+### 2. 运行时能力与稳定性保障
+
+- **Skill 动态生效**：对话时自动筛选满足 `agent_skill.enabled = 1` + `skill.status = 1` + 已发布的 Skill，按 `sort_order` 顺序注入系统提示词。
+- **MCP 真实工具闭环**：对话时按 `agent_mcp` 已挂载 + `mcp_server.status = 1` + 可见性（公开或本人创建）+ `agent_tool.enabled = 1` + `tool.status = 1` 动态加载工具回调，通过 Spring AI `OpenAiChatModel` 自动完成模型工具调用、`TOOL_CALL` / `TOOL_RESULT` 落库、`tool.usage_count` 统计与 SSE 实时推送。
+- **长对话防复读与上下文保护**：
+  - 单次 MCP 工具结果回传模型时按 `8000` 字符安全裁剪（完整数据仍入库并在右侧面板展示）；
+  - 历史对话按 `12000` 字符预算倒序保留最新轮次，避免超长上下文拖垮模型；
+  - DeepSeek 请求默认附加 `frequencyPenalty(0.3)` 并在开启深度思考时保障 `max_tokens >= 4096`；
+  - 流式响应内置复读死循环实时熔断，命中重复循环时自动中止并裁剪冗余输出。
+- **前端体验优化**：
+  - 对话页三栏布局（左侧按 Agent 分组会话列表 + 中间纯净对话区 + 右侧可收起「调用记录 / Skill & MCP」面板），AI 回答下方提供可点击工具调用徽章定位对应轮次详情；
+  - 内置零依赖、防 XSS 的 Markdown 渲染器（`src/utils/markdown.ts`），对话页与 Agent 调试助手均支持标题、加粗、列表、表格、引用与代码块渲染。
+
+### 3. 实用 MCP 演示服务（`tools/mcp-utility-demo`）
+
+零第三方依赖 Node.js MCP 服务，支持 `STDIO`（默认）与 `STREAMABLE_HTTP`（`--http --port 9001`），提供 3 个开箱即用的测试工具：
+- `get_current_time`：获取当前日期、时间与星期
+- `calculate`：安全计算四则运算与括号表达式
+- `get_weather`：查询城市模拟天气信息
 
 ## 前端说明
 

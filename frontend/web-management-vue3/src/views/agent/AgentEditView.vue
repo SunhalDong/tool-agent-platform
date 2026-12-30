@@ -43,6 +43,7 @@ import {
   agentTypeLabel,
 } from '@/constants/agent'
 import { formatAgentDate, getCurrentUserId, trimToNull } from '@/utils/agent'
+import { renderMarkdown } from '@/utils/markdown'
 
 interface AgentForm {
   name: string
@@ -1124,7 +1125,14 @@ function goBack() {
                 >
                   <div
                     class="debug-message"
-                    :class="[message.role, { streaming: message.streaming, error: message.error }]"
+                    :class="[
+                      message.role,
+                      {
+                        streaming: message.streaming,
+                        error: message.error,
+                        'is-markdown': message.role === 'assistant' && !message.error && Boolean(message.content),
+                      },
+                    ]"
                   >
                     <span v-if="message.streaming && !message.content" class="debug-thinking">
                       {{
@@ -1133,6 +1141,11 @@ function goBack() {
                           : '思考中...'
                       }}
                     </span>
+                    <div
+                      v-else-if="message.role === 'assistant' && !message.error"
+                      class="markdown-body"
+                      v-html="renderMarkdown(message.content)"
+                    />
                     <template v-else>{{ message.content }}</template>
                   </div>
 
@@ -1782,6 +1795,10 @@ function goBack() {
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.debug-message.is-markdown {
+  white-space: normal;
 }
 
 .debug-message.user {

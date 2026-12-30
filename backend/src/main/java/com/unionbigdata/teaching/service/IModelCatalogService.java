@@ -12,6 +12,8 @@ public interface IModelCatalogService {
 
     List<ModelProviderVO> listProviders();
 
+    boolean isKnownProvider(String providerCode);
+
     String defaultProvider();
 
     String defaultModelId();

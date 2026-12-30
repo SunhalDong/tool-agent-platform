@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
+import { getCurrentUserId } from '@/utils/agent'
+import { renderMarkdown } from '@/utils/markdown'
 import { getAgentDetail, getAgentPage, type AgentListVO } from '@/api/agent'
 import {
   createConversation,
@@ -916,8 +918,13 @@ onMounted(() => {
               </div>
 
               <div class="msg-body">
-                <div class="msg-bubble">
-                  <span>{{ msg.content }}</span>
+                <div class="msg-bubble" :class="{ 'is-markdown': msg.role === 'assistant' }">
+                  <div
+                    v-if="msg.role === 'assistant'"
+                    class="markdown-body"
+                    v-html="renderMarkdown(msg.content)"
+                  />
+                  <span v-else>{{ msg.content }}</span>
                   <span v-if="msg.streaming" class="streaming-cursor" />
                 </div>
 
@@ -1834,6 +1841,10 @@ onMounted(() => {
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.msg-bubble.is-markdown {
+  white-space: normal;
 }
 
 .msg-row.user .msg-bubble {
