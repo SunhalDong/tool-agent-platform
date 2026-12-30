@@ -441,7 +441,7 @@ function goBack() {
   border-radius: 10px;
   padding: 10px 14px;
   font-size: 13px;
-  color: #3730a3;
+  color: var(--brand-deep);
   margin-bottom: 16px;
 }
 

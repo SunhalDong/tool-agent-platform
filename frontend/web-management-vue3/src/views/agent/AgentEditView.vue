@@ -1504,7 +1504,7 @@ function goBack() {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #4f46e5;
+  color: var(--brand);
   font-size: 12px;
 }
 
@@ -1704,8 +1704,8 @@ function goBack() {
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: linear-gradient(135deg, #eef2ff, #e9e7ff);
-  color: #4f46e5;
+  background: linear-gradient(135deg, #f0fdfa, #ccfbf1);
+  color: var(--brand);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -1724,8 +1724,8 @@ function goBack() {
 .preview-bubble {
   padding: 12px 13px;
   border-radius: 4px 12px 12px 12px;
-  background: #f4f2ff;
-  color: #4b426b;
+  background: rgba(13, 148, 136, 0.08);
+  color: #134e4a;
   font-size: 13px;
   line-height: 1.7;
   white-space: pre-wrap;
@@ -1754,8 +1754,8 @@ function goBack() {
 }
 
 .preview-question:hover:not(:disabled) {
-  border-color: #4f46e5;
-  color: #4f46e5;
+  border-color: var(--brand);
+  color: var(--brand);
 }
 
 .preview-question:disabled {
@@ -1815,7 +1815,7 @@ function goBack() {
   border-bottom-right-radius: 4px;
   background: var(--brand-gradient);
   color: #fff;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.26);
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.28);
 }
 
 .debug-message.assistant {
@@ -1829,7 +1829,7 @@ function goBack() {
 .debug-message.assistant.streaming::after {
   content: '▍';
   margin-left: 2px;
-  color: #7c74ee;
+  color: var(--brand);
   animation: blink-cursor 1s steps(1) infinite;
 }
 
@@ -1867,9 +1867,9 @@ function goBack() {
 }
 
 .debug-tool-badge.running {
-  background: rgba(37, 99, 235, 0.1);
-  border-color: rgba(59, 130, 246, 0.35);
-  color: #2563eb;
+  background: rgba(13, 148, 136, 0.11);
+  border-color: rgba(20, 184, 166, 0.36);
+  color: #0d9488;
 }
 
 .debug-tool-dot {

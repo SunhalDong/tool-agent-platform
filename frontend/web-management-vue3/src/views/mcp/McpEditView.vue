@@ -824,8 +824,8 @@ onMounted(() => {
 .card-index {
   font-size: 11px;
   font-weight: 600;
-  color: #4f6ef7;
-  background: #eef2ff;
+  color: var(--brand);
+  background: var(--brand-soft);
   padding: 2px 7px;
   border-radius: 6px;
   letter-spacing: 0.5px;
@@ -944,7 +944,7 @@ onMounted(() => {
 
 .tool-schema-details summary {
   cursor: pointer;
-  color: #4f6ef7;
+  color: var(--brand);
   font-size: 12px;
   user-select: none;
   outline: none;

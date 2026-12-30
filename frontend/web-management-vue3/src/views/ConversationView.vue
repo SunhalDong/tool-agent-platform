@@ -1315,10 +1315,10 @@ onMounted(() => {
   gap: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(37, 99, 235, 0.09);
-  border: 1px solid rgba(59, 130, 246, 0.25);
+  background: rgba(13, 148, 136, 0.1);
+  border: 1px solid rgba(20, 184, 166, 0.28);
   font-size: 13px;
-  color: #1e40af;
+  color: #115e59;
 }
 
 .scoped-agent-name {
@@ -1351,8 +1351,8 @@ onMounted(() => {
 }
 
 .agent-group-header.focused {
-  background: rgba(37, 99, 235, 0.09);
-  border-color: rgba(59, 130, 246, 0.28);
+  background: rgba(13, 148, 136, 0.1);
+  border-color: rgba(20, 184, 166, 0.3);
 }
 
 .agent-group-left {
@@ -1430,8 +1430,8 @@ onMounted(() => {
 }
 
 .conv-item.active {
-  background: rgba(37, 99, 235, 0.1);
-  border-color: rgba(59, 130, 246, 0.28);
+  background: rgba(13, 148, 136, 0.11);
+  border-color: rgba(20, 184, 166, 0.3);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
@@ -1451,7 +1451,7 @@ onMounted(() => {
 }
 
 .conv-item.active .conv-item-title {
-  color: #1d4ed8;
+  color: #0f766e;
   font-weight: 600;
 }
 
@@ -1556,9 +1556,9 @@ onMounted(() => {
 }
 
 .tool-badge-btn.running {
-  background: rgba(37, 99, 235, 0.1);
-  border-color: rgba(59, 130, 246, 0.35);
-  color: #2563eb;
+  background: rgba(13, 148, 136, 0.11);
+  border-color: rgba(20, 184, 166, 0.36);
+  color: #0d9488;
 }
 
 .tool-badge-dot {
@@ -1592,7 +1592,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  background: rgba(226, 236, 252, 0.58);
+  background: rgba(217, 242, 237, 0.62);
   padding: 3px;
   border-radius: 10px;
 }
@@ -1616,7 +1616,7 @@ onMounted(() => {
   background: rgba(255, 255, 255, 0.94);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.11);
 }
 
 .inspector-count {
@@ -1629,7 +1629,7 @@ onMounted(() => {
 }
 
 .inspector-tab.active .inspector-count {
-  background: rgba(37, 99, 235, 0.1);
+  background: rgba(13, 148, 136, 0.11);
   color: var(--brand);
 }
 
@@ -1646,10 +1646,10 @@ onMounted(() => {
   padding: 7px 10px;
   margin-bottom: 12px;
   border-radius: 10px;
-  background: rgba(37, 99, 235, 0.09);
-  border: 1px solid rgba(59, 130, 246, 0.25);
+  background: rgba(13, 148, 136, 0.1);
+  border: 1px solid rgba(20, 184, 166, 0.28);
   font-size: 13px;
-  color: #1e40af;
+  color: #115e59;
 }
 
 .trace-list {
@@ -1661,7 +1661,7 @@ onMounted(() => {
 .trace-card {
   background: rgba(255, 255, 255, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 4px 14px -4px rgba(13, 148, 136, 0.09);
   border-radius: 12px;
   padding: 12px;
   font-size: 13px;
@@ -1678,7 +1678,7 @@ onMounted(() => {
 .trace-turn {
   font-size: 12px;
   color: var(--text-secondary);
-  background: rgba(226, 236, 252, 0.65);
+  background: rgba(217, 242, 237, 0.72);
   padding: 1px 7px;
   border-radius: 6px;
   flex-shrink: 0;
@@ -1759,7 +1759,7 @@ onMounted(() => {
 .capability-card {
   background: rgba(255, 255, 255, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.07);
+  box-shadow: 0 4px 14px -4px rgba(13, 148, 136, 0.08);
   border-radius: 12px;
   padding: 12px;
   margin-bottom: 8px;
@@ -1800,7 +1800,7 @@ onMounted(() => {
   flex: 1;
   overflow-y: auto;
   padding: 22px 24px;
-  background: rgba(244, 248, 255, 0.42);
+  background: rgba(242, 251, 249, 0.46);
 }
 
 .chat-empty-state {
@@ -1831,7 +1831,7 @@ onMounted(() => {
 
 .empty-icon.active {
   background: var(--brand-gradient);
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 10px 24px rgba(13, 148, 136, 0.28);
 }
 
 .chat-opening {
@@ -1841,7 +1841,7 @@ onMounted(() => {
   color: var(--text-primary);
   background: rgba(255, 255, 255, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.94);
-  box-shadow: 0 8px 22px -8px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 8px 22px -8px rgba(13, 148, 136, 0.13);
   border-radius: 16px;
   padding: 15px 20px;
 }
@@ -1880,12 +1880,12 @@ onMounted(() => {
 
 .msg-avatar.user {
   background: var(--brand-gradient);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.26);
 }
 
 .msg-avatar.assistant {
-  background: linear-gradient(135deg, #0ea5e9, #3b82f6, #6366f1);
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.24);
+  background: linear-gradient(135deg, #06b6d4, #0d9488, #10b981);
+  box-shadow: 0 4px 12px rgba(6, 182, 212, 0.24);
 }
 
 .msg-avatar.system {
@@ -1920,7 +1920,7 @@ onMounted(() => {
   background: var(--brand-gradient);
   color: #ffffff;
   border-top-right-radius: 5px;
-  box-shadow: 0 6px 18px -4px rgba(37, 99, 235, 0.32);
+  box-shadow: 0 6px 18px -4px rgba(13, 148, 136, 0.34);
 }
 
 .msg-row.assistant .msg-bubble {

@@ -546,7 +546,7 @@ onMounted(() => {
   justify-content: center;
   color: #ffffff;
   background: var(--brand-gradient);
-  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.24);
+  box-shadow: 0 6px 14px rgba(13, 148, 136, 0.26);
   font-weight: 700;
   font-size: 16px;
 }

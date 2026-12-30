@@ -94,7 +94,7 @@ const stackItems = [
 .about-hero {
   padding: 28px 30px;
   background:
-    radial-gradient(circle at 92% 18%, rgba(56, 189, 248, 0.16), transparent 44%),
+    radial-gradient(circle at 92% 18%, rgba(45, 212, 191, 0.2), transparent 44%),
     var(--surface-card);
 }
 
@@ -156,13 +156,13 @@ const stackItems = [
 }
 
 .module-icon.indigo {
-  background: #eef2ff;
-  color: #4f46e5;
+  background: rgba(13, 148, 136, 0.12);
+  color: #0d9488;
 }
 
 .module-icon.blue {
-  background: #eff6ff;
-  color: #2563eb;
+  background: rgba(6, 182, 212, 0.13);
+  color: #0891b2;
 }
 
 .module-icon.amber {
