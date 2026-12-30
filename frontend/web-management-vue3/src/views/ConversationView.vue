@@ -35,7 +35,11 @@ const scopedAgentId = computed<number | null>(() => {
 const scopedAgentName = ref<string>('')
 const agentList = ref<AgentListVO[]>([])
 const collapsedAgentIds = ref<Set<number>>(new Set())
-const createTargetAgentId = ref<number | null>(null)
+// 延迟创建草稿态（类似 Gemini）：点击“新建会话”直接进入待发送对话，发送首句时才落库并自动提炼标题
+const draftAgentId = ref<number | null>(null)
+const draftAgentLocked = ref(false)
+const isDraftMode = computed(() => activeId.value === null && draftAgentId.value !== null)
+const hasWorkspace = computed(() => activeId.value !== null || draftAgentId.value !== null)
 
 const agentNameMap = computed<Map<number, string>>(() => {
   const map = new Map<number, string>()
@@ -260,19 +264,6 @@ const streaming = ref(false)
 let abortController: AbortController | null = null
 const messagesContainerRef = ref<HTMLElement | null>(null)
 
-// 新建会话弹窗
-const createVisible = ref(false)
-const createSubmitting = ref(false)
-const createFormRef = ref<FormInstance>()
-const createForm = reactive({
-  agentId: undefined as number | undefined,
-  title: '',
-})
-const createRules: FormRules = {
-  agentId: [{ required: true, message: '请选择智能体', trigger: 'change' }],
-  title: [{ max: 200, message: '标题长度不能超过 200', trigger: 'blur' }],
-}
-
 // 修改标题弹窗
 const renameVisible = ref(false)
 const renameSubmitting = ref(false)
@@ -388,57 +379,100 @@ function handleSelectConversation(id: number) {
     ElMessage.warning('当前会话正在生成中，请先停止生成')
     return
   }
+  draftAgentId.value = null
+  draftAgentLocked.value = false
   activeId.value = id
   fetchActiveConversation(id)
 }
 
-function openCreateDialog(targetAgentId?: number) {
-  const lockedAgentId =
-    typeof targetAgentId === 'number' && targetAgentId > 0 ? targetAgentId : scopedAgentId.value
-  createTargetAgentId.value = lockedAgentId
-  createForm.agentId = lockedAgentId ?? agentList.value[0]?.id
-  createForm.title = ''
-  createVisible.value = true
-}
-
-async function handleCreateSubmit() {
-  if (createSubmitting.value) return
-  const form = createFormRef.value
-  if (!form) return
+async function loadDraftAgentPreview(targetAgentId: number) {
+  msgLoading.value = true
   try {
-    await form.validate()
-  } catch {
-    return
-  }
-  const agentIdToUse = createTargetAgentId.value ?? createForm.agentId
-  if (!agentIdToUse) {
-    ElMessage.warning('请先选择一个智能体')
-    return
-  }
-  createSubmitting.value = true
-  try {
-    const created = await createConversation({
-      agentId: agentIdToUse,
-      title: createForm.title.trim() || undefined,
-    })
-    ElMessage.success('会话创建成功')
-    createVisible.value = false
-    await fetchConversations(1)
-    if (created?.id) {
-      activeId.value = created.id
-      await fetchActiveConversation(created.id)
+    const agent = await getAgentDetail(targetAgentId)
+    if (draftAgentId.value !== targetAgentId || activeId.value !== null) return
+    const activeSkills = (agent.skills || [])
+      .filter((s) => s.enabled === 1)
+      .map((s) => ({
+        skillId: s.skillId,
+        name: s.name,
+        description: s.description,
+        version: s.version,
+        enabled: s.enabled,
+        sortOrder: s.sortOrder,
+      }))
+    const activeTools = (agent.tools || [])
+      .filter((t) => t.enabled === 1 && t.status === 1 && t.toolType === 'MCP')
+      .map((t) => ({
+        toolId: t.toolId,
+        toolCode: t.toolCode,
+        name: t.name,
+        description: t.description,
+        toolType: t.toolType,
+        mcpServerId: t.mcpServerId,
+        status: t.status,
+        enabled: t.enabled,
+      }))
+    detail.value = {
+      id: 0,
+      agentId: agent.id,
+      userId: getCurrentUserId() ?? 0,
+      title: '新对话',
+      status: 1,
+      agentName: agent.name,
+      agentAvatar: agent.avatar,
+      openingMessage: agent.openingMessage,
+      suggestedQuestions: agent.suggestedQuestions || [],
+      activeSkills,
+      activeTools,
     }
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '创建会话失败')
+  } catch {
+    if (draftAgentId.value !== targetAgentId || activeId.value !== null) return
+    detail.value = {
+      id: 0,
+      agentId: targetAgentId,
+      userId: getCurrentUserId() ?? 0,
+      title: '新对话',
+      status: 1,
+      agentName: agentNameMap.value.get(targetAgentId) || `智能体 #${targetAgentId}`,
+      openingMessage: null,
+      suggestedQuestions: [],
+      activeSkills: [],
+      activeTools: [],
+    }
   } finally {
-    createSubmitting.value = false
+    msgLoading.value = false
   }
 }
 
-function handleCreateEnter(e: KeyboardEvent) {
-  if (e.isComposing) return
-  e.preventDefault()
-  handleCreateSubmit()
+async function startNewDraftConversation(targetAgentId?: number) {
+  if (streaming.value) {
+    ElMessage.warning('当前会话正在生成中，请先停止生成')
+    return
+  }
+  const explicit = typeof targetAgentId === 'number' && targetAgentId > 0 ? targetAgentId : null
+  const chosenAgentId =
+    explicit ?? detail.value?.agentId ?? scopedAgentId.value ?? agentList.value[0]?.id ?? null
+  if (!chosenAgentId) {
+    ElMessage.warning('请先在 Agent 管理中创建一个智能体')
+    return
+  }
+  activeId.value = null
+  messages.value = []
+  selectedTraceTurn.value = null
+  draftAgentId.value = chosenAgentId
+  draftAgentLocked.value = explicit !== null
+  if (collapsedAgentIds.value.has(chosenAgentId)) {
+    const next = new Set(collapsedAgentIds.value)
+    next.delete(chosenAgentId)
+    collapsedAgentIds.value = next
+  }
+  await loadDraftAgentPreview(chosenAgentId)
+}
+
+async function handleDraftAgentChange(nextAgentId: number) {
+  if (!nextAgentId || streaming.value) return
+  draftAgentId.value = nextAgentId
+  await loadDraftAgentPreview(nextAgentId)
 }
 
 function handleRenameEnter(e: KeyboardEvent) {
@@ -504,18 +538,51 @@ async function handleDelete(id: number) {
 
 async function handleSend(customText?: string) {
   const content = (customText ?? inputValue.value).trim()
-  if (!activeId.value) {
-    ElMessage.warning('请先选择或创建一个会话')
+  if (!activeId.value && !draftAgentId.value) {
+    ElMessage.warning('请先选择或新建一个会话')
     return
   }
   if (!content || streaming.value) return
 
-  const convId = activeId.value
-  const tempUserId = `temp-user-${Date.now()}`
-  const tempAssistantId = `temp-assistant-${Date.now()}`
-
   inputValue.value = ''
   streaming.value = true
+
+  // 草稿态发送首句：自动落库会话（默认标题“新对话”，由后端异步提炼摘要标题）
+  let convId = activeId.value
+  if (!convId && draftAgentId.value) {
+    try {
+      const created = await createConversation({
+        agentId: draftAgentId.value,
+      })
+      convId = created.id
+      activeId.value = convId
+      draftAgentId.value = null
+      draftAgentLocked.value = false
+      if (detail.value) {
+        detail.value = {
+          ...detail.value,
+          id: created.id,
+          title: created.title || '新对话',
+          createdAt: created.createdAt,
+          updatedAt: created.updatedAt,
+        }
+      }
+      conversations.value = [created, ...conversations.value.filter((c) => c.id !== created.id)]
+      total.value = Math.max(total.value + 1, conversations.value.length)
+    } catch (err) {
+      inputValue.value = content
+      streaming.value = false
+      ElMessage.error(err instanceof Error ? err.message : '创建会话失败')
+      return
+    }
+  }
+  if (!convId) {
+    streaming.value = false
+    return
+  }
+
+  const tempUserId = `temp-user-${Date.now()}`
+  const tempAssistantId = `temp-assistant-${Date.now()}`
 
   messages.value.push(
     {
@@ -556,6 +623,19 @@ async function handleSend(customText?: string) {
             ...(Array.isArray(payload?.activeSkills) ? { activeSkills: payload.activeSkills } : {}),
             ...(Array.isArray(payload?.activeTools) ? { activeTools: payload.activeTools } : {}),
           }
+        }
+      },
+      onTitle: (payload) => {
+        const nextTitle = payload?.title?.trim()
+        if (!nextTitle) return
+        if (detail.value && (payload.conversationId === undefined || detail.value.id === payload.conversationId)) {
+          detail.value.title = nextTitle
+        }
+        const targetConv = conversations.value.find(
+          (c) => c.id === (payload.conversationId ?? convId),
+        )
+        if (targetConv) {
+          targetConv.title = nextTitle
         }
       },
       onToolCall: (toolMsg) => {
@@ -607,7 +687,12 @@ async function handleSend(customText?: string) {
           if (payload?.tokenUsage !== undefined) target.tokenUsage = payload.tokenUsage
           target.streaming = false
         }
-        fetchConversations(1)
+        fetchConversations(1).then((records) => {
+          const updated = records.find((c) => c.id === convId)
+          if (updated?.title && detail.value && detail.value.id === convId) {
+            detail.value.title = updated.title
+          }
+        })
       },
       onStopped: (payload) => {
         const target = messages.value.find((m) => m.id === tempAssistantId)
@@ -671,15 +756,16 @@ async function handleFeedback(msg: MessageVO, targetValue: 1 | -1) {
 }
 
 function handleEnterKey(e: KeyboardEvent) {
-  if (!e.shiftKey) {
-    e.preventDefault()
-    handleSend()
-  }
+  if (e.isComposing || e.shiftKey) return
+  e.preventDefault()
+  handleSend()
 }
 
 async function initForCurrentScope() {
   const agentId = scopedAgentId.value
   activeId.value = null
+  draftAgentId.value = null
+  draftAgentLocked.value = false
   detail.value = null
   messages.value = []
   await Promise.all([loadAgentList(), loadScopedAgentInfo(agentId), fetchConversations(1)])
@@ -698,7 +784,7 @@ async function initForCurrentScope() {
       activeId.value = agentConvs[0].id
       await fetchActiveConversation(agentConvs[0].id)
     } else {
-      openCreateDialog(agentId)
+      await startNewDraftConversation(agentId)
     }
   } else {
     collapsedAgentIds.value = new Set()
@@ -727,7 +813,7 @@ onMounted(() => {
             查看全部
           </el-button>
         </div>
-        <el-button type="primary" style="width: 100%" @click="openCreateDialog()">
+        <el-button type="primary" style="width: 100%" @click="startNewDraftConversation()">
           ＋ 新建会话
         </el-button>
         <div class="sidebar-filters">
@@ -770,7 +856,7 @@ onMounted(() => {
               text
               size="small"
               type="primary"
-              @click.stop="openCreateDialog(group.agentId)"
+              @click.stop="startNewDraftConversation(group.agentId)"
             >
               ＋ 新建
             </el-button>
@@ -827,7 +913,7 @@ onMounted(() => {
 
     <!-- 右侧对话主区 -->
     <section class="conversation-main">
-      <div v-if="!activeId" class="chat-empty-state">
+      <div v-if="!hasWorkspace" class="chat-empty-state">
         <div class="empty-icon">AI</div>
         <div>请选择左侧会话，或点击「新建会话」开始对话</div>
       </div>
@@ -835,8 +921,14 @@ onMounted(() => {
       <template v-else>
         <header class="chat-header">
           <div class="chat-header-left">
-            <span class="chat-title">{{ detail?.title || `会话 #${activeId}` }}</span>
+            <span class="chat-title">
+              {{ isDraftMode ? '新对话' : detail?.title || `会话 #${activeId}` }}
+            </span>
+            <el-tag v-if="isDraftMode" type="info" effect="plain" size="small">
+              发送首句后自动命名
+            </el-tag>
             <el-button
+              v-else-if="activeId"
               text
               size="small"
               type="primary"
@@ -844,7 +936,23 @@ onMounted(() => {
             >
               改标题
             </el-button>
-            <el-tag v-if="detail?.agentName" size="small">{{ detail.agentName }}</el-tag>
+            <el-select
+              v-if="isDraftMode && !draftAgentLocked && agentList.length > 0"
+              :model-value="draftAgentId ?? undefined"
+              size="small"
+              filterable
+              placeholder="选择智能体"
+              style="width: 170px"
+              @change="handleDraftAgentChange"
+            >
+              <el-option
+                v-for="agent in agentList"
+                :key="agent.id"
+                :label="agent.name"
+                :value="agent.id"
+              />
+            </el-select>
+            <el-tag v-else-if="detail?.agentName" size="small">{{ detail.agentName }}</el-tag>
             <el-tag
               v-if="(detail?.activeSkills?.length || 0) > 0"
               type="success"
@@ -877,6 +985,7 @@ onMounted(() => {
               {{ inspectorOpen ? '收起工具/Skill面板' : `工具与 Skill (${toolTraces.length})` }}
             </el-button>
             <el-button
+              v-if="activeId"
               size="small"
               @click="fetchActiveConversation(activeId)"
             >
@@ -1011,7 +1120,7 @@ onMounted(() => {
     </section>
 
     <!-- 右侧独立分栏：MCP 工具调用记录 & Skill/MCP 能力 -->
-    <aside v-if="activeId && inspectorOpen" class="conversation-inspector">
+    <aside v-if="hasWorkspace && inspectorOpen" class="conversation-inspector">
       <div class="inspector-header">
         <div class="inspector-tabs">
           <button
@@ -1141,46 +1250,6 @@ onMounted(() => {
         </template>
       </div>
     </aside>
-
-    <!-- 新建会话弹窗 -->
-    <el-dialog v-model="createVisible" title="新建会话" width="420px">
-      <el-form
-        ref="createFormRef"
-        :model="createForm"
-        :rules="createRules"
-        label-position="top"
-        @submit.prevent
-      >
-        <el-form-item v-if="createTargetAgentId === null" label="选择智能体" prop="agentId">
-          <el-select
-            v-model="createForm.agentId"
-            placeholder="请选择智能体"
-            style="width: 100%"
-            filterable
-          >
-            <el-option
-              v-for="agent in agentList"
-              :key="agent.id"
-              :label="agent.name"
-              :value="agent.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="会话标题（可选）" prop="title">
-          <el-input
-            v-model="createForm.title"
-            placeholder="不填默认为“新对话”"
-            @keydown.enter="handleCreateEnter"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="createSubmitting" @click="handleCreateSubmit">
-          创建
-        </el-button>
-      </template>
-    </el-dialog>
 
     <!-- 修改标题弹窗 -->
     <el-dialog v-model="renameVisible" title="修改会话标题" width="400px">

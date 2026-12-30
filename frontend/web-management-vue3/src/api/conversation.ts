@@ -101,6 +101,7 @@ export interface StreamHandlers {
     activeSkills?: ActiveSkillVO[]
     activeTools?: ActiveToolVO[]
   }) => void
+  onTitle?: (payload: { conversationId?: number; title?: string }) => void
   onToolCall?: (payload: MessageVO) => void
   onToolResult?: (payload: MessageVO) => void
   onDelta?: (payload: { content?: string }) => void
@@ -308,6 +309,7 @@ export async function streamChat(
     }
 
     if (eventName === 'start') handlers.onStart?.(payload as Parameters<NonNullable<StreamHandlers['onStart']>>[0])
+    else if (eventName === 'title') handlers.onTitle?.(payload as Parameters<NonNullable<StreamHandlers['onTitle']>>[0])
     else if (eventName === 'tool_call') handlers.onToolCall?.(payload as MessageVO)
     else if (eventName === 'tool_result') handlers.onToolResult?.(payload as MessageVO)
     else if (eventName === 'delta') handlers.onDelta?.(payload as Parameters<NonNullable<StreamHandlers['onDelta']>>[0])

@@ -68,6 +68,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -339,6 +340,22 @@ public class ConversationServiceImpl implements IConversationService {
             startPayload.put("activeTools", toActiveToolVOs(activeMcpTools));
             sendSseEvent(emitter, "start", startPayload);
 
+            // 3.5 首轮默认标题会话（含普通“新对话”与调试默认标题“调试：Agent名”）：异步提炼摘要标题并实时推送 title 事件
+            String existingTitle = conversation.getTitle() == null ? "" : conversation.getTitle().trim();
+            String defaultDebugTitle = "调试：" + (agent.getName() != null && !agent.getName().isBlank()
+                    ? agent.getName().trim() : "Agent");
+            boolean isDefaultTitle = existingTitle.isEmpty() || DEFAULT_TITLE.equals(existingTitle);
+            boolean isDefaultDebugTitle = defaultDebugTitle.equals(existingTitle) || "调试：Agent".equals(existingTitle);
+            if (userSeq == 1 && (isDefaultTitle || isDefaultDebugTitle)) {
+                boolean isDeepSeekProvider = "deepseek".equalsIgnoreCase(provider);
+                String firstUserText = request.getContent();
+                String titlePrefix = isDefaultDebugTitle ? "调试：" : "";
+                String expectedOldTitle = isDefaultDebugTitle ? existingTitle : null;
+                CompletableFuture.runAsync(() -> autoGenerateConversationTitle(
+                        generation, conversationId, firstUserText, openAiApi, modelName,
+                        isDeepSeekProvider, titlePrefix, expectedOldTitle));
+            }
+
             // 4. 订阅流式响应
             Disposable disposable = chatModel.stream(new Prompt(promptMessages, options))
                     .subscribe(
@@ -555,6 +572,7 @@ public class ConversationServiceImpl implements IConversationService {
         payload.put("promptTokens", promptTokens);
         payload.put("completionTokens", completionTokens);
         payload.put("tokenUsage", promptTokens + completionTokens);
+        generation.completed.set(true);
         sendSseEvent(generation.emitter, "done", payload);
         completeEmitterSafely(generation.emitter);
     }
@@ -563,6 +581,7 @@ public class ConversationServiceImpl implements IConversationService {
         if (generation.stopped.get()) {
             return;
         }
+        generation.completed.set(true);
         log.error("流式对话异常, conversationId={}", generation.conversationId, error);
         activeGenerations.remove(generation.conversationId, generation);
         saveAssistantMessageIfNeeded(generation);
@@ -1069,21 +1088,150 @@ public class ConversationServiceImpl implements IConversationService {
         return builder.build();
     }
 
-    private void sendSseEvent(SseEmitter emitter, String eventName, Object data) {
+    /**
+     * 首轮对话异步提炼摘要标题（类似 Gemini 自动命名）：
+     * 优先调用当前模型快速总结 6~16 字标题，失败时回退为首句精简摘要；
+     * 仅在数据库标题仍为默认“新对话”时更新，避免覆盖用户手动重命名。
+     */
+    private void autoGenerateConversationTitle(ActiveGeneration generation,
+                                               Long conversationId,
+                                               String firstUserMessage,
+                                               OpenAiApi openAiApi,
+                                               String modelName,
+                                               boolean isDeepSeek,
+                                               String titlePrefix,
+                                               String expectedOldTitle) {
+        String generated = null;
         try {
-            emitter.send(SseEmitter.event()
-                    .name(eventName)
-                    .data(data, MediaType.APPLICATION_JSON));
-        } catch (IOException | IllegalStateException e) {
-            log.debug("SSE 推送失败（客户端可能已断开）: event={}, err={}", eventName, e.getMessage());
+            String snippet = firstUserMessage == null ? "" : firstUserMessage.trim();
+            if (snippet.length() > 500) {
+                snippet = snippet.substring(0, 500);
+            }
+            OpenAiChatOptions.Builder optBuilder = OpenAiChatOptions.builder()
+                    .model(modelName)
+                    .temperature(0.3)
+                    .maxTokens(40);
+            if (isDeepSeek) {
+                optBuilder.extraBody(Map.of("thinking", Map.of("type", "disabled")));
+            }
+            OpenAiChatModel titleModel = OpenAiChatModel.builder()
+                    .openAiApi(openAiApi)
+                    .defaultOptions(optBuilder.build())
+                    .build();
+            List<Message> promptMsgs = List.of(
+                    new SystemMessage("你是对话标题生成器。请根据用户的第一条消息提炼一个简短精准的对话标题："
+                            + "6到16个字，与用户输入同语言，不要包含引号、书名号、冒号、句号、序号或任何解释，只直接输出标题本身。"),
+                    new UserMessage(snippet)
+            );
+            ChatResponse resp = titleModel.call(new Prompt(promptMsgs, optBuilder.build()));
+            if (resp != null && resp.getResult() != null && resp.getResult().getOutput() != null) {
+                generated = sanitizeGeneratedTitle(resp.getResult().getOutput().getText());
+            }
+        } catch (Exception e) {
+            log.debug("模型自动生成会话标题失败，回退至首句摘要: conversationId={}, err={}", conversationId, e.getMessage());
+        }
+
+        String summary = (generated != null && !generated.isBlank())
+                ? generated
+                : fallbackTitleFromContent(firstUserMessage);
+        if (summary == null || summary.isBlank() || DEFAULT_TITLE.equals(summary)) {
+            return;
+        }
+        String prefix = titlePrefix == null ? "" : titlePrefix;
+        String finalTitle = prefix + summary;
+        if (finalTitle.length() > 60) {
+            finalTitle = finalTitle.substring(0, 60).trim();
+        }
+
+        try {
+            LambdaUpdateWrapper<ConversationEntity> wrapper = new LambdaUpdateWrapper<ConversationEntity>()
+                    .eq(ConversationEntity::getId, conversationId);
+            if (expectedOldTitle != null && !expectedOldTitle.isBlank()) {
+                wrapper.eq(ConversationEntity::getTitle, expectedOldTitle);
+            } else {
+                wrapper.and(w -> w.isNull(ConversationEntity::getTitle)
+                        .or().eq(ConversationEntity::getTitle, "")
+                        .or().eq(ConversationEntity::getTitle, DEFAULT_TITLE));
+            }
+            wrapper.set(ConversationEntity::getTitle, finalTitle);
+
+            int updated = conversationMapper.update(null, wrapper);
+            if (updated > 0) {
+                log.info("已自动生成会话标题: conversationId={}, title={}", conversationId, finalTitle);
+                if (!generation.stopped.get() && !generation.completed.get()) {
+                    Map<String, Object> titlePayload = new LinkedHashMap<>();
+                    titlePayload.put("conversationId", conversationId);
+                    titlePayload.put("title", finalTitle);
+                    sendSseEvent(generation.emitter, "title", titlePayload);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("写入自动生成的会话标题失败: conversationId={}", conversationId, e);
+        }
+    }
+
+    private String sanitizeGeneratedTitle(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String firstLine = raw.replace("\r", "\n").lines()
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .findFirst()
+                .orElse("");
+        if (firstLine.isEmpty()) {
+            return null;
+        }
+        String cleaned = firstLine
+                .replaceAll("^(标题|对话标题|摘要|Title)\\s*[：:]\\s*", "")
+                .replaceAll("^[\"'`「」『』《》【】\\[\\]()（）]+", "")
+                .replaceAll("[\"'`「」『』《》【】\\[\\]()（）]+$", "")
+                .replaceAll("[。！？!?.,，；;：:]+$", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        return cleaned.length() > 30 ? cleaned.substring(0, 30).trim() : cleaned;
+    }
+
+    private String fallbackTitleFromContent(String content) {
+        if (content == null || content.isBlank()) {
+            return null;
+        }
+        String cleaned = content
+                .replaceAll("```[\\s\\S]*?```", " ")
+                .replaceAll("[#*>`]+", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        if (cleaned.length() <= 18) {
+            return cleaned;
+        }
+        return cleaned.substring(0, 18).trim() + "…";
+    }
+
+    private void sendSseEvent(SseEmitter emitter, String eventName, Object data) {
+        synchronized (emitter) {
+            try {
+                emitter.send(SseEmitter.event()
+                        .name(eventName)
+                        .data(data, MediaType.APPLICATION_JSON));
+            } catch (IOException | IllegalStateException e) {
+                log.debug("SSE 推送失败（客户端可能已断开）: event={}, err={}", eventName, e.getMessage());
+            }
         }
     }
 
     private void completeEmitterSafely(SseEmitter emitter) {
-        try {
-            emitter.complete();
-        } catch (IllegalStateException ignored) {
-            // 已关闭时忽略
+        synchronized (emitter) {
+            try {
+                emitter.complete();
+            } catch (IllegalStateException ignored) {
+                // 已关闭时忽略
+            }
         }
     }
 
@@ -1184,6 +1332,7 @@ public class ConversationServiceImpl implements IConversationService {
         private final SseEmitter emitter;
         private final StringBuilder contentBuffer = new StringBuilder();
         private final AtomicBoolean stopped = new AtomicBoolean(false);
+        private final AtomicBoolean completed = new AtomicBoolean(false);
         private final AtomicBoolean saved = new AtomicBoolean(false);
         private final AtomicInteger promptTokens = new AtomicInteger(0);
         private final AtomicInteger completionTokens = new AtomicInteger(0);

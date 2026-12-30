@@ -114,6 +114,7 @@ const debugInput = ref('')
 const debugMessages = ref<DebugMessage[]>([])
 const debugSending = ref(false)
 const debugConversationId = ref<number | null>(null)
+const debugConversationTitle = ref('')
 const debugMessagesRef = ref<HTMLElement | null>(null)
 const debugActiveSkills = ref<ActiveSkillVO[]>([])
 const debugActiveTools = ref<ActiveToolVO[]>([])
@@ -576,6 +577,7 @@ function resetDebugConversation() {
     return
   }
   debugConversationId.value = null
+  debugConversationTitle.value = ''
   debugMessages.value = []
   debugActiveSkills.value = []
   debugActiveTools.value = []
@@ -610,6 +612,7 @@ async function handleSendDebug() {
       })
       conversationId = created.id
       debugConversationId.value = conversationId
+      debugConversationTitle.value = created.title || `调试：${form.name.trim() || 'Agent'}`
     }
 
     debugInput.value = ''
@@ -628,6 +631,11 @@ async function handleSendDebug() {
         }
         if (Array.isArray(payload?.activeTools)) {
           debugActiveTools.value = payload.activeTools
+        }
+      },
+      onTitle: (payload) => {
+        if (payload?.title?.trim()) {
+          debugConversationTitle.value = payload.title.trim()
         }
       },
       onToolCall: (toolMsg) => {
@@ -1198,7 +1206,9 @@ function goBack() {
                 </div>
               </div>
               <div class="debug-toolbar">
-                <span>{{ debugConversationId ? `调试会话 #${debugConversationId}` : '发送首条消息后自动创建调试会话' }}</span>
+                <span class="debug-toolbar-title" :title="debugConversationTitle || ''">
+                  {{ debugConversationId ? (debugConversationTitle || `调试会话 #${debugConversationId}`) : '发送首条消息后自动创建并命名调试会话' }}
+                </span>
                 <el-button
                   text
                   size="small"
@@ -1938,9 +1948,18 @@ function goBack() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   min-height: 24px;
   color: #6b7280;
   font-size: 12px;
+}
+
+.debug-toolbar-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .debug-actions {
