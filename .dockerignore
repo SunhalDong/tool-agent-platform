@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+**/node_modules
+frontend/**/dist
+backend/target
+backend/uploads
+document
+**/*.log
+.vscode
+.idea
+*.iml
