@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 语言 | JDK | 17 |
 | 框架 | Spring Boot | 3.5.12 |
-| AI | Spring AI（依赖已预置，尚未装配） | 1.1.4 |
+| AI | Spring AI（对话模块已装配；依赖由 BOM 管理） | 1.1.4 |
 | 持久层 | MyBatis-Plus（分页插件需单独引入 `mybatis-plus-jsqlparser`，已配置） | 3.5.19 |
 | 数据库 | MySQL | 8 |
 | 接口文档 | Knife4j（OpenAPI 3） | 5.0.0 |

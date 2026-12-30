@@ -34,7 +34,7 @@ import java.util.List;
  * 统一返回 {@link Result}，HTTP 状态码固定 200，成败看 code。
  * 业务错误码按规范：400 参数错误、401 未认证、404 资源不存在、409 资源冲突、1006 MCP Server 连接失败等。
  * <p>
- * 当前用户统一由 {@link CurrentUserSupport} 解析（开发期 X-User-Id，缺省 1，与 Agent 模块一致）；
+ * 当前用户统一由 {@link CurrentUserSupport} 从 Authorization: Bearer token 解析（登录态，未登录返回 401）；
  * 可见范围用「公开/私密」（is_public）表达。
  */
 @Tag(name = "MCP 服务管理")

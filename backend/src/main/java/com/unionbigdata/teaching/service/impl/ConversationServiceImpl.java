@@ -136,29 +136,30 @@ public class ConversationServiceImpl implements IConversationService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public ConversationVO createConversation(ConversationCreateVO request) {
-        SysUserEntity user = sysUserMapper.selectById(request.getUserId());
+    public ConversationVO createConversation(ConversationCreateVO request, Long currentUserId) {
+        SysUserEntity user = sysUserMapper.selectById(currentUserId);
         if (user == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在，userId=" + request.getUserId());
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "未登录或身份认证失败");
         }
         if (Integer.valueOf(0).equals(user.getStatus())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "用户已被禁用，userId=" + request.getUserId());
+            throw new BusinessException(ErrorCode.FORBIDDEN, "用户已被禁用，userId=" + currentUserId);
         }
 
         AgentEntity agent = agentMapper.selectById(request.getAgentId());
         if (agent == null) {
             throw new BusinessException(ErrorCode.AGENT_NOT_FOUND, "Agent 不存在，agentId=" + request.getAgentId());
         }
-        // 可见性校验：本人创建的 Agent 或已发布（status=1）的 Agent 允许发起会话
-        boolean visible = Objects.equals(agent.getUserId(), request.getUserId())
-                || Integer.valueOf(1).equals(agent.getStatus());
+        // 可见性校验：本人创建的 Agent，或已发布（status=1）且公开（is_public=1）的 Agent
+        boolean visible = Objects.equals(agent.getUserId(), currentUserId)
+                || (Integer.valueOf(1).equals(agent.getStatus())
+                    && Integer.valueOf(1).equals(agent.getIsPublic()));
         if (!visible) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权访问该智能体，agentId=" + request.getAgentId());
         }
 
         ConversationEntity entity = new ConversationEntity();
         entity.setAgentId(request.getAgentId());
-        entity.setUserId(request.getUserId());
+        entity.setUserId(currentUserId);
         String title = request.getTitle();
         entity.setTitle(title != null && !title.isBlank() ? title.trim() : DEFAULT_TITLE);
         entity.setStatus(1);
@@ -170,9 +171,9 @@ public class ConversationServiceImpl implements IConversationService {
 
     @Override
     public IPage<ConversationVO> pageConversations(long page, long size,
-            Long userId, Long agentId, Integer status, String keyword) {
+            Long agentId, Integer status, String keyword, Long currentUserId) {
         LambdaQueryWrapper<ConversationEntity> wrapper = new LambdaQueryWrapper<ConversationEntity>()
-                .eq(userId != null, ConversationEntity::getUserId, userId)
+                .eq(ConversationEntity::getUserId, currentUserId)
                 .eq(agentId != null, ConversationEntity::getAgentId, agentId)
                 .eq(status != null, ConversationEntity::getStatus, status)
                 .like(keyword != null && !keyword.isBlank(), ConversationEntity::getTitle, keyword)
@@ -183,8 +184,8 @@ public class ConversationServiceImpl implements IConversationService {
     }
 
     @Override
-    public ConversationDetailVO getConversationDetail(Long id) {
-        ConversationEntity entity = requireExist(id);
+    public ConversationDetailVO getConversationDetail(Long id, Long currentUserId) {
+        ConversationEntity entity = requireOwnedConversation(id, currentUserId);
         AgentEntity agent = agentMapper.selectById(entity.getAgentId());
 
         ConversationDetailVO detail = new ConversationDetailVO();
@@ -205,8 +206,8 @@ public class ConversationServiceImpl implements IConversationService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateConversationTitle(Long id, ConversationTitleUpdateVO request) {
-        requireExist(id);
+    public void updateConversationTitle(Long id, ConversationTitleUpdateVO request, Long currentUserId) {
+        requireOwnedConversation(id, currentUserId);
         LambdaUpdateWrapper<ConversationEntity> wrapper = new LambdaUpdateWrapper<ConversationEntity>()
                 .eq(ConversationEntity::getId, id)
                 .set(ConversationEntity::getTitle, request.getTitle().trim());
@@ -215,16 +216,17 @@ public class ConversationServiceImpl implements IConversationService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public boolean deleteConversation(Long id) {
-        // 如果该会话正在流式生成，先中止
+    public boolean deleteConversation(Long id, Long currentUserId) {
+        requireOwnedConversation(id, currentUserId);
         stopGenerationIfActive(id);
         // message 表外键已配置 ON DELETE CASCADE，删除会话自动级联删除历史消息
         return conversationMapper.deleteById(id) > 0;
     }
 
     @Override
-    public IPage<MessageVO> pageMessages(Long conversationId, long page, long size, boolean includeTool) {
-        requireExist(conversationId);
+    public IPage<MessageVO> pageMessages(Long conversationId, long page, long size, boolean includeTool,
+                                         Long currentUserId) {
+        requireOwnedConversation(conversationId, currentUserId);
         LambdaQueryWrapper<MessageEntity> wrapper = new LambdaQueryWrapper<MessageEntity>()
                 .eq(MessageEntity::getConversationId, conversationId)
                 .eq(!includeTool, MessageEntity::getMessageType, "TEXT")
@@ -234,8 +236,8 @@ public class ConversationServiceImpl implements IConversationService {
     }
 
     @Override
-    public SseEmitter streamChat(Long conversationId, ChatRequestVO request) {
-        ConversationEntity conversation = requireExist(conversationId);
+    public SseEmitter streamChat(Long conversationId, ChatRequestVO request, Long currentUserId) {
+        ConversationEntity conversation = requireOwnedConversation(conversationId, currentUserId);
         if (Integer.valueOf(0).equals(conversation.getStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "该会话已结束，无法继续发送消息，id=" + conversationId);
         }
@@ -351,14 +353,14 @@ public class ConversationServiceImpl implements IConversationService {
     }
 
     @Override
-    public boolean stopGeneration(Long conversationId) {
-        requireExist(conversationId);
+    public boolean stopGeneration(Long conversationId, Long currentUserId) {
+        requireOwnedConversation(conversationId, currentUserId);
         return stopGenerationIfActive(conversationId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateMessageFeedback(Long messageId, MessageFeedbackVO request) {
+    public void updateMessageFeedback(Long messageId, MessageFeedbackVO request, Long currentUserId) {
         Integer feedback = request != null ? request.getFeedback() : null;
         if (feedback != null && feedback != 1 && feedback != -1) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "feedback 仅支持 1（点赞）、-1（点踩）或 null（取消）");
@@ -367,6 +369,7 @@ public class ConversationServiceImpl implements IConversationService {
         if (message == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "消息不存在，messageId=" + messageId);
         }
+        requireOwnedConversation(message.getConversationId(), currentUserId);
         LambdaUpdateWrapper<MessageEntity> wrapper = new LambdaUpdateWrapper<MessageEntity>()
                 .eq(MessageEntity::getId, messageId)
                 .set(MessageEntity::getFeedback, feedback);
@@ -945,6 +948,15 @@ public class ConversationServiceImpl implements IConversationService {
             value = System.getProperty(key);
         }
         return (value == null || value.isBlank()) ? null : value.trim();
+    }
+
+    /** 校验会话存在且属于当前登录用户 */
+    private ConversationEntity requireOwnedConversation(Long id, Long currentUserId) {
+        ConversationEntity entity = requireExist(id);
+        if (!Objects.equals(entity.getUserId(), currentUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权访问该会话，id=" + id);
+        }
+        return entity;
     }
 
     private ConversationEntity requireExist(Long id) {

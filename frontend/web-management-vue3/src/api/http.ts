@@ -1,7 +1,7 @@
 import axios from 'axios'
 import type { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
-import { clearAuthSession, getStoredUser, getToken, redirectToLoginIfNeeded } from '@/utils/auth'
+import { clearAuthSession, getToken, redirectToLoginIfNeeded } from '@/utils/auth'
 
 interface ResultBody<T = unknown> {
   code: string
@@ -19,9 +19,6 @@ http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`)
   }
-  // 兼容尚未改造的 X-User-Id 接口：优先取登录后的用户 ID
-  const fallbackUserId = window.localStorage.getItem('devUserId') || '1'
-  config.headers.set('X-User-Id', String(getStoredUser()?.id ?? fallbackUserId))
   return config
 })
 

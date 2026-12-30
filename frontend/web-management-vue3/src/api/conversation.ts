@@ -1,4 +1,4 @@
-import { clearAuthSession, getStoredUser, getToken, redirectToLoginIfNeeded } from '@/utils/auth'
+import { clearAuthSession, getToken, redirectToLoginIfNeeded } from '@/utils/auth'
 
 export interface ApiResult<T> {
   code: string
@@ -77,14 +77,12 @@ export interface MessageVO {
 
 export interface ConversationCreatePayload {
   agentId: number
-  userId: number
   title?: string
 }
 
 export interface ConversationListParams {
   page?: number
   size?: number
-  userId?: number
   agentId?: number
   status?: number
   keyword?: string
@@ -130,8 +128,6 @@ const BASE_PATH = '/api/v2/conversation'
 function applyAuthHeaders(headers: Headers) {
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  const user = getStoredUser()
-  if (user) headers.set('X-User-Id', String(user.id))
 }
 
 function handleUnauthorized(code: string) {

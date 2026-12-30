@@ -605,7 +605,6 @@ async function handleSendDebug() {
     if (conversationId == null) {
       const created = await createConversation({
         agentId: id,
-        userId: currentUserId,
         title: `调试：${form.name.trim() || 'Agent'}`,
       })
       conversationId = created.id

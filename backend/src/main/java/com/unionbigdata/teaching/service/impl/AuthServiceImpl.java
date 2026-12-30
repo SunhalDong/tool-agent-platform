@@ -93,7 +93,7 @@ public class AuthServiceImpl implements IAuthService {
 
     @Override
     public AuthUserVO me(String token) {
-        Long userId = requireUserId(token);
+        Long userId = resolveUserId(token);
         SysUserEntity user = sysUserMapper.selectById(userId);
         if (user == null) {
             tokenStore.remove(token);
@@ -117,13 +117,22 @@ public class AuthServiceImpl implements IAuthService {
         }
     }
 
-    private Long requireUserId(String token) {
+    @Override
+    public Long resolveUserId(String token) {
         if (token == null || token.isBlank()) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "未登录或身份认证失败");
         }
         Long userId = tokenStore.get(token);
         if (userId == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "未登录或登录已过期");
+        }
+        SysUserEntity user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            tokenStore.remove(token);
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "登录状态已失效，请重新登录");
+        }
+        if (!Integer.valueOf(STATUS_ENABLED).equals(user.getStatus())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "账号已被禁用");
         }
         return userId;
     }

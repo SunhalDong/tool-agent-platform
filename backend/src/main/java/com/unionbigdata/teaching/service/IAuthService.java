@@ -19,6 +19,9 @@ public interface IAuthService {
     /** 根据令牌查询当前登录用户 */
     AuthUserVO me(String token);
 
+    /** 根据令牌解析当前登录用户 ID；缺失或失效时抛 401 */
+    Long resolveUserId(String token);
+
     /** 注销令牌；token 为空或不存在时静默忽略 */
     void logout(String token);
 }

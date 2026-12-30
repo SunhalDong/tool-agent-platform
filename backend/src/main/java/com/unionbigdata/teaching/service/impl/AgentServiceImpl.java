@@ -840,8 +840,15 @@ public class AgentServiceImpl implements IAgentService {
     }
 
     private void requireUser(Long userId) {
-        if (userId == null || sysUserMapper.selectById(userId) == null) {
+        if (userId == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "未登录或身份认证失败");
+        }
+        SysUserEntity user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "未登录或身份认证失败");
+        }
+        if (!Integer.valueOf(Flag.ON).equals(user.getStatus())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "账号已被禁用");
         }
     }
 

@@ -1,7 +1,8 @@
 import { getStoredUser } from './auth'
 
-export function getCurrentUserId() {
-  return getStoredUser()?.id ?? Number(window.localStorage.getItem('devUserId') || '1')
+/** 当前登录用户 ID（由登录态提供；未登录时返回 null，交给路由守卫处理） */
+export function getCurrentUserId(): number | null {
+  return getStoredUser()?.id ?? null
 }
 
 export function formatAgentDate(value?: string | null) {

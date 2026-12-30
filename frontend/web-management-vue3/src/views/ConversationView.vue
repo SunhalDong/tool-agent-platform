@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { getCurrentUserId } from '@/utils/agent'
 import { getAgentDetail, getAgentPage, type AgentListVO } from '@/api/agent'
 import {
   createConversation,
@@ -265,7 +264,6 @@ const createSubmitting = ref(false)
 const createFormRef = ref<FormInstance>()
 const createForm = reactive({
   agentId: undefined as number | undefined,
-  userId: getCurrentUserId(),
   title: '',
 })
 const createRules: FormRules = {
@@ -317,7 +315,6 @@ async function fetchConversations(targetPage = page.value): Promise<Conversation
       page: targetPage,
       size: PAGE_SIZE,
       keyword: keyword.value.trim() || undefined,
-      userId: getCurrentUserId(),
     })
     const records = res?.records || []
     conversations.value = records
@@ -398,7 +395,6 @@ function openCreateDialog(targetAgentId?: number) {
     typeof targetAgentId === 'number' && targetAgentId > 0 ? targetAgentId : scopedAgentId.value
   createTargetAgentId.value = lockedAgentId
   createForm.agentId = lockedAgentId ?? agentList.value[0]?.id
-  createForm.userId = getCurrentUserId()
   createForm.title = ''
   createVisible.value = true
 }
@@ -421,7 +417,6 @@ async function handleCreateSubmit() {
   try {
     const created = await createConversation({
       agentId: agentIdToUse,
-      userId: createForm.userId,
       title: createForm.title.trim() || undefined,
     })
     ElMessage.success('会话创建成功')
