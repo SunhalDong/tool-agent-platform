@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -20,6 +20,7 @@ const auth = useAuthStore()
 
 const formRef = ref<FormInstance>()
 const cardRef = ref<HTMLElement | null>(null)
+const bgCanvasRef = ref<HTMLCanvasElement | null>(null)
 const submitting = ref(false)
 const mode = ref<'login' | 'register'>('login')
 const focusedField = ref<'none' | 'username' | 'nickname' | 'password' | 'confirm'>('none')
@@ -32,20 +33,31 @@ const form = reactive({
   nickname: '',
 })
 
-// 苹果级微视差与液态玻璃高光追踪（克制平滑）
-const pageMouse = reactive({ x: 0, y: 0 })
+// 苹果级微视差、背景光标光晕与液态玻璃高光追踪
+const pageMouse = reactive({ x: 0, y: 0, px: 50, py: 42, active: false })
 const cardTilt = reactive({ rx: 0, ry: 0, gx: 50, gy: 24, active: false })
 let rafId: number | null = null
+let bgAnimFrame: number | null = null
+let canvasPointer = { x: -9999, y: -9999, active: false }
 
 function handlePageMouseMove(e: MouseEvent) {
+  canvasPointer = { x: e.clientX, y: e.clientY, active: true }
   if (rafId !== null) return
   rafId = window.requestAnimationFrame(() => {
     const nx = (e.clientX / window.innerWidth - 0.5) * 2
     const ny = (e.clientY / window.innerHeight - 0.5) * 2
-    pageMouse.x = Number((nx * 18).toFixed(2))
-    pageMouse.y = Number((ny * 14).toFixed(2))
+    pageMouse.x = Number((nx * 20).toFixed(2))
+    pageMouse.y = Number((ny * 16).toFixed(2))
+    pageMouse.px = Number(((e.clientX / window.innerWidth) * 100).toFixed(1))
+    pageMouse.py = Number(((e.clientY / window.innerHeight) * 100).toFixed(1))
+    pageMouse.active = true
     rafId = null
   })
+}
+
+function handlePageMouseLeave() {
+  pageMouse.active = false
+  canvasPointer = { x: -9999, y: -9999, active: false }
 }
 
 function handleCardMouseMove(e: MouseEvent) {
@@ -69,8 +81,147 @@ function handleCardMouseLeave() {
   cardTilt.active = false
 }
 
+// 轻量 60fps 青玉极光粒子节点网络（象征 Agent / MCP / Skill 协同连接）
+interface BgParticle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  r: number
+  hue: string
+  alpha: number
+  phase: number
+}
+
+let resizeHandler: (() => void) | null = null
+
+function initAmbientCanvas() {
+  const canvas = bgCanvasRef.value
+  if (!canvas) return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  let width = window.innerWidth
+  let height = window.innerHeight
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+
+  const syncSize = () => {
+    width = window.innerWidth
+    height = window.innerHeight
+    canvas.width = Math.floor(width * dpr)
+    canvas.height = Math.floor(height * dpr)
+    canvas.style.width = `${width}px`
+    canvas.style.height = `${height}px`
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+  syncSize()
+  resizeHandler = syncSize
+  window.addEventListener('resize', syncSize)
+
+  const palette = ['13, 148, 136', '20, 184, 166', '6, 182, 212', '16, 185, 129', '245, 158, 11']
+  const count = Math.min(46, Math.max(24, Math.floor((width * height) / 34000)))
+  const particles: BgParticle[] = Array.from({ length: count }, (_, idx) => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    vx: (Math.random() - 0.5) * 0.42,
+    vy: (Math.random() - 0.5) * 0.36,
+    r: 1.8 + Math.random() * 2.4,
+    hue: palette[idx % palette.length]!,
+    alpha: 0.25 + Math.random() * 0.32,
+    phase: Math.random() * Math.PI * 2,
+  }))
+
+  let tick = 0
+  const linkDist = 148
+  const pointerDist = 185
+
+  const render = () => {
+    tick += 0.018
+    ctx.clearRect(0, 0, width, height)
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i]!
+      p.x += p.vx
+      p.y += p.vy
+
+      // 柔和边界回绕
+      if (p.x < -20) p.x = width + 20
+      if (p.x > width + 20) p.x = -20
+      if (p.y < -20) p.y = height + 20
+      if (p.y > height + 20) p.y = -20
+
+      // 鼠标接近时柔和向心微吸与提亮
+      let boost = 0
+      if (canvasPointer.active) {
+        const dx = canvasPointer.x - p.x
+        const dy = canvasPointer.y - p.y
+        const dist = Math.hypot(dx, dy)
+        if (dist > 16 && dist < pointerDist) {
+          const factor = (1 - dist / pointerDist) * 0.014
+          p.x += dx * factor
+          p.y += dy * factor
+          boost = 1 - dist / pointerDist
+        }
+      }
+
+      // 粒子间连线
+      for (let j = i + 1; j < particles.length; j++) {
+        const q = particles[j]!
+        const dx = p.x - q.x
+        const dy = p.y - q.y
+        const dist = Math.hypot(dx, dy)
+        if (dist < linkDist) {
+          const lineAlpha = (1 - dist / linkDist) * 0.16
+          ctx.beginPath()
+          ctx.moveTo(p.x, p.y)
+          ctx.lineTo(q.x, q.y)
+          ctx.strokeStyle = `rgba(13, 148, 136, ${lineAlpha.toFixed(3)})`
+          ctx.lineWidth = 1
+          ctx.stroke()
+        }
+      }
+
+      // 鼠标与粒子之间的微光连线
+      if (boost > 0) {
+        ctx.beginPath()
+        ctx.moveTo(p.x, p.y)
+        ctx.lineTo(canvasPointer.x, canvasPointer.y)
+        ctx.strokeStyle = `rgba(20, 184, 166, ${(boost * 0.24).toFixed(3)})`
+        ctx.lineWidth = 1
+        ctx.stroke()
+      }
+
+      // 呼吸光点
+      const breathe = 0.78 + 0.22 * Math.sin(tick + p.phase)
+      const radius = p.r * (1 + boost * 0.45)
+      const alpha = Math.min(0.85, p.alpha * breathe + boost * 0.35)
+
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, radius * 2.4, 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(${p.hue}, ${(alpha * 0.18).toFixed(3)})`
+      ctx.fill()
+
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(${p.hue}, ${alpha.toFixed(3)})`
+      ctx.fill()
+    }
+
+    bgAnimFrame = window.requestAnimationFrame(render)
+  }
+
+  bgAnimFrame = window.requestAnimationFrame(render)
+}
+
+onMounted(() => {
+  initAmbientCanvas()
+})
+
 onBeforeUnmount(() => {
   if (rafId !== null) window.cancelAnimationFrame(rafId)
+  if (bgAnimFrame !== null) window.cancelAnimationFrame(bgAnimFrame)
+  if (resizeHandler) window.removeEventListener('resize', resizeHandler)
 })
 
 const dockItems = [
@@ -149,6 +300,8 @@ const cardDynamicStyle = computed(() => ({
 const orbParallaxStyle = computed(() => ({
   '--mx': `${pageMouse.x}px`,
   '--my': `${pageMouse.y}px`,
+  '--px': `${pageMouse.px}%`,
+  '--py': `${pageMouse.py}%`,
 }))
 
 const rules = computed<FormRules>(() => ({
@@ -236,14 +389,28 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <div class="apple-login-page" :style="orbParallaxStyle" @mousemove="handlePageMouseMove">
-    <!-- 动态呼吸弥散极光层（严格保持项目蓝/天青/靛紫/柔粉配色） -->
+  <div
+    class="apple-login-page"
+    :style="orbParallaxStyle"
+    @mousemove="handlePageMouseMove"
+    @mouseleave="handlePageMouseLeave"
+  >
+    <!-- 动态呼吸弥散极光 + 流动光带 + 涟漪环 + 交互粒子网络 -->
     <div class="ambient-layer" aria-hidden="true">
+      <span class="aurora-ribbon ribbon-one" />
+      <span class="aurora-ribbon ribbon-two" />
       <span class="aurora-orb orb-sky" />
       <span class="aurora-orb orb-indigo" />
       <span class="aurora-orb orb-ocean" />
       <span class="aurora-orb orb-rose" />
+      <div class="cursor-spotlight" :class="{ active: pageMouse.active }" />
+      <div class="ambient-ripples">
+        <span class="ripple-ring r1" />
+        <span class="ripple-ring r2" />
+        <span class="ripple-ring r3" />
+      </div>
       <div class="ambient-grid" />
+      <canvas ref="bgCanvasRef" class="ambient-canvas" />
     </div>
 
     <!-- 顶部 Apple 灵动岛状态胶囊 -->
@@ -465,6 +632,139 @@ async function handleSubmit() {
   background-size: 28px 28px;
   mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.45), transparent 76%);
   -webkit-mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.45), transparent 76%);
+}
+
+.ambient-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 流动极光丝带（macOS 动态壁纸灵感） */
+.aurora-ribbon {
+  position: absolute;
+  width: 140vw;
+  height: 260px;
+  left: -20vw;
+  border-radius: 50%;
+  filter: blur(64px);
+  opacity: 0.42;
+  will-change: transform, opacity;
+}
+
+.ribbon-one {
+  top: 10%;
+  background: linear-gradient(
+    90deg,
+    rgba(45, 212, 191, 0),
+    rgba(45, 212, 191, 0.42) 28%,
+    rgba(6, 182, 212, 0.36) 56%,
+    rgba(16, 185, 129, 0.28) 78%,
+    rgba(45, 212, 191, 0)
+  );
+  animation: ribbon-drift-a 18s ease-in-out infinite alternate;
+}
+
+.ribbon-two {
+  bottom: 12%;
+  height: 220px;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 185, 129, 0),
+    rgba(251, 191, 36, 0.2) 24%,
+    rgba(20, 184, 166, 0.34) 55%,
+    rgba(6, 182, 212, 0.26) 80%,
+    rgba(16, 185, 129, 0)
+  );
+  animation: ribbon-drift-b 23s ease-in-out infinite alternate;
+}
+
+@keyframes ribbon-drift-a {
+  0% {
+    transform: translate3d(-6%, -18px, 0) rotate(-7deg) scaleY(1);
+    opacity: 0.34;
+  }
+  50% {
+    opacity: 0.52;
+  }
+  100% {
+    transform: translate3d(6%, 26px, 0) rotate(5deg) scaleY(1.18);
+    opacity: 0.38;
+  }
+}
+
+@keyframes ribbon-drift-b {
+  0% {
+    transform: translate3d(7%, 20px, 0) rotate(6deg) scaleY(1.1);
+    opacity: 0.3;
+  }
+  100% {
+    transform: translate3d(-7%, -22px, 0) rotate(-6deg) scaleY(0.95);
+    opacity: 0.48;
+  }
+}
+
+/* 光标柔和极光追踪聚光 */
+.cursor-spotlight {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    420px circle at var(--px, 50%) var(--py, 42%),
+    rgba(45, 212, 191, 0.18),
+    rgba(6, 182, 212, 0.08) 38%,
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.cursor-spotlight.active {
+  opacity: 1;
+}
+
+/* 居中扩散的液态青玉涟漪环 */
+.ambient-ripples {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+}
+
+.ripple-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  border: 1px solid rgba(13, 148, 136, 0.2);
+  transform: translate(-50%, -50%) scale(0.75);
+  opacity: 0;
+  animation: ripple-expand 10.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ripple-ring.r2 {
+  animation-delay: 3.5s;
+}
+
+.ripple-ring.r3 {
+  animation-delay: 7s;
+}
+
+@keyframes ripple-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.72);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.1);
+    opacity: 0;
+  }
 }
 
 .aurora-orb {
@@ -1104,6 +1404,8 @@ async function handleSubmit() {
 
 @media (prefers-reduced-motion: reduce) {
   .aurora-orb,
+  .aurora-ribbon,
+  .ripple-ring,
   .card-glow-ring,
   .ring-a,
   .island-pulse {
