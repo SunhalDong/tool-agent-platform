@@ -12,7 +12,6 @@
             :title="Number(skill?.status ?? 1) === 1 ? '已启用' : '已禁用'"
           />
           <span class="skill-name" :title="skill?.name">{{ skill?.name || '未命名 Skill' }}</span>
-          <el-tag size="small" type="info" effect="plain" round>v{{ skill?.version || '1.0' }}</el-tag>
         </div>
 
         <div class="status-row">
@@ -118,10 +117,7 @@ function isPublic(s: any) {
 }
 
 function ownerText(s: any) {
-  const id = s?.user_id ?? s?.userId
-  if (id == null || id === '') return '-'
-  const num = Number(id)
-  return Number.isNaN(num) ? String(id) : `用户${String(num).padStart(2, '0')}`
+  return s?.ownerName || s?.owner_name || '-'
 }
 
 function getTags(s: any): string[] {
