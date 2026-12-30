@@ -73,6 +73,16 @@ model-catalog:
           name: v4.1 flash
           supports-thinking: true
           frequency-penalty: 0.3
+    - code: zhipu
+      name: 智谱
+      api-base-url: "https://open.bigmodel.cn/api/paas/v4"
+      api-key-envs:
+        - ZHIPU_API_KEY
+      default-model: glm-4.7-flash
+      models:
+        - id: glm-4.7-flash
+          name: GLM-4.7-Flash
+          supports-thinking: true
 
 # Spring AI（依赖已预置，尚未装配）
 # spring-ai-openai / spring-ai-client-chat 是库而不是 starter，application.yml 中不会自动生效，
