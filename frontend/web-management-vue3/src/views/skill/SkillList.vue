@@ -147,8 +147,6 @@
           <template #default="{ row }">
             <div class="name-cell">
               <span class="name-text" :title="row.name">{{ row.name || '未命名 Skill' }}</span>
-              <el-tag size="small" type="info">ID: {{ row.id }}</el-tag>
-            </div>
           </template>
         </el-table-column>
 

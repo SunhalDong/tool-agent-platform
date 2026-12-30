@@ -23,9 +23,6 @@
           >
             {{ isExternal(skill) ? '外部导入' : '内部创建' }}
           </el-tag>
-          <el-tag size="small" type="info" effect="plain" round>
-            ID #{{ skill?.id ?? '-' }}
-          </el-tag>
         </div>
       </div>
 
