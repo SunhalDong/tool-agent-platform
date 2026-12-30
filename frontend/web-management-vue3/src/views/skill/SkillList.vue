@@ -10,19 +10,63 @@
           <el-icon><Upload /></el-icon>
           导入 Skill 包
         </el-button>
-        <el-button type="primary" @click="goCreate">
+        <el-button type="primary" size="large" @click="goCreate">
           <el-icon><Plus /></el-icon>
           新建 Skill
         </el-button>
       </div>
     </div>
 
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">Skills 总数</span>
+        <span class="kpi-value">{{ total }}</span>
+        <span class="kpi-sub">当前筛选范围内全部技能</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">已启用</span>
+        <span class="kpi-value accent">{{ enabledSkillCount }}</span>
+        <span class="kpi-sub">本页可动态注入对话提示词</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">公开共享</span>
+        <span class="kpi-value">{{ publicSkillCount }}</span>
+        <span class="kpi-sub">本页团队可见技能规则</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">技能标签</span>
+        <span class="kpi-value">{{ tagOptions.length }}</span>
+        <span class="kpi-sub">按领域快速分类筛选</span>
+      </div>
+    </div>
+
     <div class="panel filter-bar filters">
-      <el-radio-group v-model="activeTab" @change="handleTabChange">
-        <el-radio-button value="all">全部</el-radio-button>
-        <el-radio-button value="public">已公开</el-radio-button>
-        <el-radio-button value="private">私密</el-radio-button>
-      </el-radio-group>
+      <div class="pill-tabs" role="tablist" aria-label="可见性筛选">
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: activeTab === 'all' }"
+          @click="selectSkillTab('all')"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: activeTab === 'public' }"
+          @click="selectSkillTab('public')"
+        >
+          已公开
+        </button>
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: activeTab === 'private' }"
+          @click="selectSkillTab('private')"
+        >
+          私密
+        </button>
+      </div>
 
       <div class="search-tag-group">
         <el-input
@@ -211,7 +255,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, Upload, Search, Grid, List } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -236,6 +280,16 @@ const activeTab = ref<'all' | 'public' | 'private'>('all')
 const keyword = ref('')
 const selectedTag = ref('')
 const tagOptions = ref<string[]>([])
+
+const enabledSkillCount = computed(
+  () => list.value.filter((item) => Number(toRecord(item).status ?? 1) === 1).length,
+)
+const publicSkillCount = computed(() => list.value.filter((item) => isPublicVal(item)).length)
+
+function selectSkillTab(tab: 'all' | 'public' | 'private') {
+  activeTab.value = tab
+  handleTabChange()
+}
 
 const VIEW_STORAGE_KEY = 'skill_list_view_mode'
 const savedView = localStorage.getItem(VIEW_STORAGE_KEY)

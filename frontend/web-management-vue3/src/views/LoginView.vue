@@ -13,6 +13,8 @@ import {
   User,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { currentTheme, getThemePreset } from '@/utils/theme'
+import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,11 +22,20 @@ const auth = useAuthStore()
 
 const formRef = ref<FormInstance>()
 const cardRef = ref<HTMLElement | null>(null)
+const specularRef = ref<HTMLElement | null>(null)
+const spotlightRef = ref<HTMLElement | null>(null)
+const orbSkyRef = ref<HTMLElement | null>(null)
+const orbIndigoRef = ref<HTMLElement | null>(null)
+const orbOceanRef = ref<HTMLElement | null>(null)
+const orbRoseRef = ref<HTMLElement | null>(null)
 const bgCanvasRef = ref<HTMLCanvasElement | null>(null)
+
 const submitting = ref(false)
 const mode = ref<'login' | 'register'>('login')
 const focusedField = ref<'none' | 'username' | 'nickname' | 'password' | 'confirm'>('none')
 const activeDockIndex = ref<number | null>(null)
+const dockInstant = ref(false)
+let dockGraceTimer: number | null = null
 
 const form = reactive({
   username: '',
@@ -33,62 +44,109 @@ const form = reactive({
   nickname: '',
 })
 
-// 苹果级微视差、背景光标光晕与液态玻璃高光追踪
-const pageMouse = reactive({ x: 0, y: 0, px: 50, py: 42, active: false })
-const cardTilt = reactive({ rx: 0, ry: 0, gx: 50, gy: 24, active: false })
+// 遵循 Emil 性能准则：直接写元素 ref.style，避免每帧触发 Vue 重渲染或父级 CSS 变量全树重算
 let rafId: number | null = null
 let bgAnimFrame: number | null = null
+let pendingMouse: { clientX: number; clientY: number } | null = null
 let canvasPointer = { x: -9999, y: -9999, active: false }
+let prefersReducedMotion = false
 
 function handlePageMouseMove(e: MouseEvent) {
   canvasPointer = { x: e.clientX, y: e.clientY, active: true }
+  if (prefersReducedMotion) return
+  pendingMouse = { clientX: e.clientX, clientY: e.clientY }
   if (rafId !== null) return
   rafId = window.requestAnimationFrame(() => {
-    const nx = (e.clientX / window.innerWidth - 0.5) * 2
-    const ny = (e.clientY / window.innerHeight - 0.5) * 2
-    pageMouse.x = Number((nx * 20).toFixed(2))
-    pageMouse.y = Number((ny * 16).toFixed(2))
-    pageMouse.px = Number(((e.clientX / window.innerWidth) * 100).toFixed(1))
-    pageMouse.py = Number(((e.clientY / window.innerHeight) * 100).toFixed(1))
-    pageMouse.active = true
     rafId = null
+    const m = pendingMouse
+    if (!m) return
+    const nx = (m.clientX / window.innerWidth - 0.5) * 2
+    const ny = (m.clientY / window.innerHeight - 0.5) * 2
+    const mx = nx * 18
+    const my = ny * 14
+    if (orbSkyRef.value) {
+      orbSkyRef.value.style.transform = `translate3d(${(mx * 0.85).toFixed(1)}px, ${(my * 0.85).toFixed(1)}px, 0)`
+    }
+    if (orbIndigoRef.value) {
+      orbIndigoRef.value.style.transform = `translate3d(${(mx * -0.75).toFixed(1)}px, ${(my * 0.75).toFixed(1)}px, 0)`
+    }
+    if (orbOceanRef.value) {
+      orbOceanRef.value.style.transform = `translate3d(${(mx * 0.45).toFixed(1)}px, ${(my * -0.65).toFixed(1)}px, 0)`
+    }
+    if (orbRoseRef.value) {
+      orbRoseRef.value.style.transform = `translate3d(${(mx * -0.55).toFixed(1)}px, ${(my * -0.45).toFixed(1)}px, 0)`
+    }
+    if (spotlightRef.value) {
+      const px = ((m.clientX / window.innerWidth) * 100).toFixed(1)
+      const py = ((m.clientY / window.innerHeight) * 100).toFixed(1)
+      spotlightRef.value.style.setProperty('--px', `${px}%`)
+      spotlightRef.value.style.setProperty('--py', `${py}%`)
+      spotlightRef.value.style.opacity = '1'
+    }
   })
 }
 
 function handlePageMouseLeave() {
-  pageMouse.active = false
   canvasPointer = { x: -9999, y: -9999, active: false }
+  if (spotlightRef.value) {
+    spotlightRef.value.style.opacity = '0'
+  }
 }
 
 function handleCardMouseMove(e: MouseEvent) {
+  if (prefersReducedMotion) return
   const el = cardRef.value
   if (!el) return
   const rect = el.getBoundingClientRect()
   const px = (e.clientX - rect.left) / rect.width
   const py = (e.clientY - rect.top) / rect.height
-  cardTilt.gx = Number((px * 100).toFixed(1))
-  cardTilt.gy = Number((py * 100).toFixed(1))
-  cardTilt.rx = Number(((0.5 - py) * 4.2).toFixed(2))
-  cardTilt.ry = Number(((px - 0.5) * 4.8).toFixed(2))
-  cardTilt.active = true
+  const rx = ((0.5 - py) * 3.6).toFixed(2)
+  const ry = ((px - 0.5) * 4.2).toFixed(2)
+  el.style.transform = `perspective(1200px) rotateX(${rx}deg) rotateY(${ry}deg)`
+  if (specularRef.value) {
+    specularRef.value.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`)
+    specularRef.value.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`)
+    specularRef.value.style.opacity = '1'
+  }
 }
 
 function handleCardMouseLeave() {
-  cardTilt.rx = 0
-  cardTilt.ry = 0
-  cardTilt.gx = 50
-  cardTilt.gy = 24
-  cardTilt.active = false
+  if (cardRef.value) {
+    cardRef.value.style.transform = 'perspective(1200px) rotateX(0deg) rotateY(0deg)'
+  }
+  if (specularRef.value) {
+    specularRef.value.style.opacity = '0'
+  }
 }
 
-// 轻量 60fps 青玉极光粒子节点网络（象征 Agent / MCP / Skill 协同连接）
+// 遵循 Emil 瞬时 Tooltip 规范：打开第一个提示后，滑动到相邻项零延迟瞬间切换
+function handleDockEnter(idx: number) {
+  if (dockGraceTimer !== null) {
+    window.clearTimeout(dockGraceTimer)
+    dockGraceTimer = null
+  }
+  if (activeDockIndex.value !== null && activeDockIndex.value !== idx) {
+    dockInstant.value = true
+  }
+  activeDockIndex.value = idx
+}
+
+function handleDockLeave() {
+  activeDockIndex.value = null
+  dockGraceTimer = window.setTimeout(() => {
+    dockInstant.value = false
+    dockGraceTimer = null
+  }, 260)
+}
+
+// 轻量 60fps 极光粒子节点网络（实时读取当前主题配色）
 interface BgParticle {
   x: number
   y: number
   vx: number
   vy: number
   r: number
-  hue: string
+  colorIndex: number
   alpha: number
   phase: number
 }
@@ -97,8 +155,7 @@ let resizeHandler: (() => void) | null = null
 
 function initAmbientCanvas() {
   const canvas = bgCanvasRef.value
-  if (!canvas) return
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!canvas || prefersReducedMotion) return
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
@@ -119,16 +176,15 @@ function initAmbientCanvas() {
   resizeHandler = syncSize
   window.addEventListener('resize', syncSize)
 
-  const palette = ['13, 148, 136', '20, 184, 166', '6, 182, 212', '16, 185, 129', '245, 158, 11']
-  const count = Math.min(46, Math.max(24, Math.floor((width * height) / 34000)))
+  const count = Math.min(44, Math.max(22, Math.floor((width * height) / 36000)))
   const particles: BgParticle[] = Array.from({ length: count }, (_, idx) => ({
     x: Math.random() * width,
     y: Math.random() * height,
-    vx: (Math.random() - 0.5) * 0.42,
-    vy: (Math.random() - 0.5) * 0.36,
-    r: 1.8 + Math.random() * 2.4,
-    hue: palette[idx % palette.length]!,
-    alpha: 0.25 + Math.random() * 0.32,
+    vx: (Math.random() - 0.5) * 0.4,
+    vy: (Math.random() - 0.5) * 0.34,
+    r: 1.8 + Math.random() * 2.2,
+    colorIndex: idx,
+    alpha: 0.24 + Math.random() * 0.3,
     phase: Math.random() * Math.PI * 2,
   }))
 
@@ -140,71 +196,72 @@ function initAmbientCanvas() {
     tick += 0.018
     ctx.clearRect(0, 0, width, height)
 
+    const preset = getThemePreset(currentTheme.value)
+    const palette = preset.canvasPalette
+    const linkRgb = preset.canvasLinkRgb
+    const darkBoost = preset.isDark ? 1.2 : 1
+
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i]!
       p.x += p.vx
       p.y += p.vy
 
-      // 柔和边界回绕
       if (p.x < -20) p.x = width + 20
       if (p.x > width + 20) p.x = -20
       if (p.y < -20) p.y = height + 20
       if (p.y > height + 20) p.y = -20
 
-      // 鼠标接近时柔和向心微吸与提亮
       let boost = 0
       if (canvasPointer.active) {
         const dx = canvasPointer.x - p.x
         const dy = canvasPointer.y - p.y
         const dist = Math.hypot(dx, dy)
         if (dist > 16 && dist < pointerDist) {
-          const factor = (1 - dist / pointerDist) * 0.014
+          const factor = (1 - dist / pointerDist) * 0.013
           p.x += dx * factor
           p.y += dy * factor
           boost = 1 - dist / pointerDist
         }
       }
 
-      // 粒子间连线
       for (let j = i + 1; j < particles.length; j++) {
         const q = particles[j]!
         const dx = p.x - q.x
         const dy = p.y - q.y
         const dist = Math.hypot(dx, dy)
         if (dist < linkDist) {
-          const lineAlpha = (1 - dist / linkDist) * 0.16
+          const lineAlpha = (1 - dist / linkDist) * 0.16 * darkBoost
           ctx.beginPath()
           ctx.moveTo(p.x, p.y)
           ctx.lineTo(q.x, q.y)
-          ctx.strokeStyle = `rgba(13, 148, 136, ${lineAlpha.toFixed(3)})`
+          ctx.strokeStyle = `rgba(${linkRgb}, ${lineAlpha.toFixed(3)})`
           ctx.lineWidth = 1
           ctx.stroke()
         }
       }
 
-      // 鼠标与粒子之间的微光连线
       if (boost > 0) {
         ctx.beginPath()
         ctx.moveTo(p.x, p.y)
         ctx.lineTo(canvasPointer.x, canvasPointer.y)
-        ctx.strokeStyle = `rgba(20, 184, 166, ${(boost * 0.24).toFixed(3)})`
+        ctx.strokeStyle = `rgba(${linkRgb}, ${(boost * 0.26 * darkBoost).toFixed(3)})`
         ctx.lineWidth = 1
         ctx.stroke()
       }
 
-      // 呼吸光点
+      const hue = palette[p.colorIndex % palette.length]!
       const breathe = 0.78 + 0.22 * Math.sin(tick + p.phase)
-      const radius = p.r * (1 + boost * 0.45)
-      const alpha = Math.min(0.85, p.alpha * breathe + boost * 0.35)
+      const radius = p.r * (1 + boost * 0.42)
+      const alpha = Math.min(0.88, (p.alpha * breathe + boost * 0.34) * darkBoost)
 
       ctx.beginPath()
       ctx.arc(p.x, p.y, radius * 2.4, 0, Math.PI * 2)
-      ctx.fillStyle = `rgba(${p.hue}, ${(alpha * 0.18).toFixed(3)})`
+      ctx.fillStyle = `rgba(${hue}, ${(alpha * 0.18).toFixed(3)})`
       ctx.fill()
 
       ctx.beginPath()
       ctx.arc(p.x, p.y, radius, 0, Math.PI * 2)
-      ctx.fillStyle = `rgba(${p.hue}, ${alpha.toFixed(3)})`
+      ctx.fillStyle = `rgba(${hue}, ${alpha.toFixed(3)})`
       ctx.fill()
     }
 
@@ -215,12 +272,14 @@ function initAmbientCanvas() {
 }
 
 onMounted(() => {
+  prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   initAmbientCanvas()
 })
 
 onBeforeUnmount(() => {
   if (rafId !== null) window.cancelAnimationFrame(rafId)
   if (bgAnimFrame !== null) window.cancelAnimationFrame(bgAnimFrame)
+  if (dockGraceTimer !== null) window.clearTimeout(dockGraceTimer)
   if (resizeHandler) window.removeEventListener('resize', resizeHandler)
 })
 
@@ -229,32 +288,32 @@ const dockItems = [
     label: 'Agent 编排',
     desc: '可视化提示词、模型参数与实时草稿调试',
     icon: Cpu,
-    tone: 'blue',
+    tone: 'primary',
   },
   {
     label: 'MCP 协议',
     desc: 'STDIO / SSE / HTTP 工具接入与精细授权',
     icon: Connection,
-    tone: 'indigo',
+    tone: 'cyan',
   },
   {
     label: 'Skill 注入',
     desc: '在线编写或 ZIP 导入可复用任务技能规则',
     icon: Collection,
-    tone: 'sky',
+    tone: 'emerald',
   },
   {
     label: '流式工作台',
     desc: 'Markdown 渲染与独立工具调用轨迹追踪',
     icon: ChatDotRound,
-    tone: 'violet',
+    tone: 'amber',
   },
 ]
 
-// 顶部灵动岛（Dynamic Island）实时状态
 const islandState = computed(() => {
   if (submitting.value) {
     return {
+      key: `busy-${mode.value}`,
       expanded: true,
       tone: 'busy',
       text: mode.value === 'login' ? '正在安全验证身份...' : '正在为你创建工作台...',
@@ -262,6 +321,7 @@ const islandState = computed(() => {
   }
   if (focusedField.value === 'password' || focusedField.value === 'confirm') {
     return {
+      key: 'secure',
       expanded: true,
       tone: 'secure',
       text: '端到端凭据校验 · 隐私输入保护中',
@@ -269,6 +329,7 @@ const islandState = computed(() => {
   }
   if (form.username.trim()) {
     return {
+      key: `greet-${mode.value}`,
       expanded: true,
       tone: 'greet',
       text:
@@ -279,30 +340,19 @@ const islandState = computed(() => {
   }
   if (mode.value === 'register') {
     return {
+      key: 'idle-register',
       expanded: false,
       tone: 'idle',
       text: '新建 Agent Studio 工作台账号',
     }
   }
   return {
+    key: 'idle-login',
     expanded: false,
     tone: 'idle',
     text: 'Agent Studio · MCP & Skills Ready',
   }
 })
-
-const cardDynamicStyle = computed(() => ({
-  '--gx': `${cardTilt.gx}%`,
-  '--gy': `${cardTilt.gy}%`,
-  transform: `perspective(1200px) rotateX(${cardTilt.rx}deg) rotateY(${cardTilt.ry}deg)`,
-}))
-
-const orbParallaxStyle = computed(() => ({
-  '--mx': `${pageMouse.x}px`,
-  '--my': `${pageMouse.y}px`,
-  '--px': `${pageMouse.px}%`,
-  '--py': `${pageMouse.py}%`,
-}))
 
 const rules = computed<FormRules>(() => ({
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
@@ -391,7 +441,6 @@ async function handleSubmit() {
 <template>
   <div
     class="apple-login-page"
-    :style="orbParallaxStyle"
     @mousemove="handlePageMouseMove"
     @mouseleave="handlePageMouseLeave"
   >
@@ -399,11 +448,11 @@ async function handleSubmit() {
     <div class="ambient-layer" aria-hidden="true">
       <span class="aurora-ribbon ribbon-one" />
       <span class="aurora-ribbon ribbon-two" />
-      <span class="aurora-orb orb-sky" />
-      <span class="aurora-orb orb-indigo" />
-      <span class="aurora-orb orb-ocean" />
-      <span class="aurora-orb orb-rose" />
-      <div class="cursor-spotlight" :class="{ active: pageMouse.active }" />
+      <span ref="orbSkyRef" class="aurora-orb orb-sky" />
+      <span ref="orbIndigoRef" class="aurora-orb orb-indigo" />
+      <span ref="orbOceanRef" class="aurora-orb orb-ocean" />
+      <span ref="orbRoseRef" class="aurora-orb orb-rose" />
+      <div ref="spotlightRef" class="cursor-spotlight" />
       <div class="ambient-ripples">
         <span class="ripple-ring r1" />
         <span class="ripple-ring r2" />
@@ -413,6 +462,11 @@ async function handleSubmit() {
       <canvas ref="bgCanvasRef" class="ambient-canvas" />
     </div>
 
+    <!-- 右上角主题切换悬浮入口 -->
+    <div class="login-theme-float">
+      <ThemeSwitcher />
+    </div>
+
     <!-- 顶部 Apple 灵动岛状态胶囊 -->
     <header class="dynamic-island-wrap">
       <div
@@ -420,7 +474,9 @@ async function handleSubmit() {
         :class="[islandState.tone, { expanded: islandState.expanded }]"
       >
         <span class="island-pulse" />
-        <span class="island-text">{{ islandState.text }}</span>
+        <Transition name="island-blur" mode="out-in">
+          <span :key="islandState.key" class="island-text">{{ islandState.text }}</span>
+        </Transition>
       </div>
     </header>
 
@@ -430,22 +486,14 @@ async function handleSubmit() {
         ref="cardRef"
         class="liquid-card-wrap"
         :class="{ focused: focusedField !== 'none' || submitting }"
-        :style="cardDynamicStyle"
         @mousemove="handleCardMouseMove"
         @mouseleave="handleCardMouseLeave"
       >
-        <!-- Apple Intelligence 流动虹彩边框光环 -->
         <div class="card-glow-ring" aria-hidden="true" />
 
         <section class="liquid-card">
-          <!-- 液态玻璃鼠标镜面高光层 -->
-          <div
-            class="glass-specular"
-            :class="{ visible: cardTilt.active }"
-            aria-hidden="true"
-          />
+          <div ref="specularRef" class="glass-specular" aria-hidden="true" />
 
-          <!-- 动态呼吸 AI 能量徽标 -->
           <div class="brand-orb-header">
             <div class="ai-orb" :class="{ active: focusedField !== 'none', busy: submitting }">
               <span class="ai-orb-ring ring-a" />
@@ -458,7 +506,7 @@ async function handleSubmit() {
             </p>
           </div>
 
-          <!-- iOS 风格弹性滑块切换 -->
+          <!-- iOS 风格弹性滑块切换（critically damped ease-in-out，220ms 无过冲） -->
           <div class="segmented-control" role="tablist" aria-label="登录或注册">
             <span
               class="segmented-thumb"
@@ -468,6 +516,7 @@ async function handleSubmit() {
             <button
               type="button"
               role="tab"
+              :aria-selected="mode === 'login'"
               class="segmented-btn"
               :class="{ active: mode === 'login' }"
               @click="switchMode('login')"
@@ -477,6 +526,7 @@ async function handleSubmit() {
             <button
               type="button"
               role="tab"
+              :aria-selected="mode === 'register'"
               class="segmented-btn"
               :class="{ active: mode === 'register' }"
               @click="switchMode('register')"
@@ -576,25 +626,26 @@ async function handleSubmit() {
         </section>
       </div>
 
-      <!-- 底部 macOS Dock 风格悬浮能力胶囊 -->
-      <footer class="capability-dock" aria-label="平台核心能力">
+      <!-- 底部 macOS Dock 风格悬浮能力胶囊（首开动效 + 相邻项 0ms 瞬切） -->
+      <footer class="capability-dock" aria-label="平台核心能力" @mouseleave="handleDockLeave">
         <div
           v-for="(item, idx) in dockItems"
           :key="item.label"
           class="dock-pill"
           :class="{ active: activeDockIndex === idx }"
-          @mouseenter="activeDockIndex = idx"
-          @mouseleave="activeDockIndex = null"
+          @mouseenter="handleDockEnter(idx)"
         >
           <span class="dock-icon" :class="item.tone">
             <el-icon><component :is="item.icon" /></el-icon>
           </span>
           <span class="dock-label">{{ item.label }}</span>
-          <Transition name="tip-pop">
-            <div v-if="activeDockIndex === idx" class="dock-tooltip">
-              {{ item.desc }}
-            </div>
-          </Transition>
+          <div
+            class="dock-tooltip"
+            :class="{ visible: activeDockIndex === idx, instant: dockInstant }"
+            role="tooltip"
+          >
+            {{ item.desc }}
+          </div>
         </div>
       </footer>
     </main>
@@ -603,8 +654,6 @@ async function handleSubmit() {
 
 <style scoped>
 .apple-login-page {
-  --mx: 0px;
-  --my: 0px;
   position: relative;
   min-height: 100vh;
   display: flex;
@@ -613,10 +662,17 @@ async function handleSubmit() {
   justify-content: center;
   padding: 84px 20px 36px;
   overflow: hidden;
-  background: linear-gradient(155deg, #f2fbf9 0%, #eaf6f4 50%, #f5faf5 100%);
+  background: var(--canvas-gradient);
 }
 
-/* ==================== 动态呼吸弥散极光背景（翡翠青玉极光） ==================== */
+.login-theme-float {
+  position: fixed;
+  top: 22px;
+  right: 24px;
+  z-index: 25;
+}
+
+/* ==================== 动态呼吸弥散极光背景（随主题实时联动） ==================== */
 .ambient-layer {
   position: fixed;
   inset: 0;
@@ -628,7 +684,7 @@ async function handleSubmit() {
 .ambient-grid {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(13, 148, 136, 0.12) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(var(--brand-rgb), 0.13) 1px, transparent 1px);
   background-size: 28px 28px;
   mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.45), transparent 76%);
   -webkit-mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.45), transparent 76%);
@@ -641,7 +697,6 @@ async function handleSubmit() {
   height: 100%;
 }
 
-/* 流动极光丝带（macOS 动态壁纸灵感） */
 .aurora-ribbon {
   position: absolute;
   width: 140vw;
@@ -657,11 +712,11 @@ async function handleSubmit() {
   top: 10%;
   background: linear-gradient(
     90deg,
-    rgba(45, 212, 191, 0),
-    rgba(45, 212, 191, 0.42) 28%,
-    rgba(6, 182, 212, 0.36) 56%,
-    rgba(16, 185, 129, 0.28) 78%,
-    rgba(45, 212, 191, 0)
+    transparent,
+    var(--orb-1) 28%,
+    var(--orb-2) 56%,
+    var(--orb-3) 78%,
+    transparent
   );
   animation: ribbon-drift-a 18s ease-in-out infinite alternate;
 }
@@ -671,11 +726,11 @@ async function handleSubmit() {
   height: 220px;
   background: linear-gradient(
     90deg,
-    rgba(16, 185, 129, 0),
-    rgba(251, 191, 36, 0.2) 24%,
-    rgba(20, 184, 166, 0.34) 55%,
-    rgba(6, 182, 212, 0.26) 80%,
-    rgba(16, 185, 129, 0)
+    transparent,
+    var(--orb-4) 24%,
+    var(--orb-1) 55%,
+    var(--orb-2) 80%,
+    transparent
   );
   animation: ribbon-drift-b 23s ease-in-out infinite alternate;
 }
@@ -689,7 +744,7 @@ async function handleSubmit() {
     opacity: 0.52;
   }
   100% {
-    transform: translate3d(6%, 26px, 0) rotate(5deg) scaleY(1.18);
+    transform: translate3d(6%, 26px, 0) rotate(5deg) scaleY(1.16);
     opacity: 0.38;
   }
 }
@@ -705,25 +760,21 @@ async function handleSubmit() {
   }
 }
 
-/* 光标柔和极光追踪聚光 */
 .cursor-spotlight {
+  --px: 50%;
+  --py: 42%;
   position: absolute;
   inset: 0;
   background: radial-gradient(
-    420px circle at var(--px, 50%) var(--py, 42%),
-    rgba(45, 212, 191, 0.18),
-    rgba(6, 182, 212, 0.08) 38%,
+    420px circle at var(--px) var(--py),
+    rgba(var(--brand-accent-rgb), 0.17),
+    rgba(var(--brand-rgb), 0.06) 38%,
     transparent 70%
   );
   opacity: 0;
-  transition: opacity 0.4s ease;
+  transition: opacity 280ms var(--ease-out);
 }
 
-.cursor-spotlight.active {
-  opacity: 1;
-}
-
-/* 居中扩散的液态青玉涟漪环 */
 .ambient-ripples {
   position: absolute;
   top: 50%;
@@ -739,10 +790,10 @@ async function handleSubmit() {
   width: 340px;
   height: 340px;
   border-radius: 50%;
-  border: 1px solid rgba(13, 148, 136, 0.2);
+  border: 1px solid rgba(var(--brand-rgb), 0.2);
   transform: translate(-50%, -50%) scale(0.75);
   opacity: 0;
-  animation: ripple-expand 10.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: ripple-expand 10.5s var(--ease-out) infinite;
 }
 
 .ripple-ring.r2 {
@@ -759,7 +810,7 @@ async function handleSubmit() {
     opacity: 0;
   }
   18% {
-    opacity: 0.45;
+    opacity: 0.42;
   }
   100% {
     transform: translate(-50%, -50%) scale(3.1);
@@ -772,6 +823,7 @@ async function handleSubmit() {
   border-radius: 50%;
   filter: blur(72px);
   will-change: transform;
+  transition: transform 240ms var(--ease-out);
 }
 
 .orb-sky {
@@ -779,9 +831,7 @@ async function handleSubmit() {
   height: 480px;
   top: -120px;
   left: -80px;
-  background: radial-gradient(circle, rgba(45, 212, 191, 0.34), rgba(45, 212, 191, 0) 70%);
-  transform: translate3d(calc(var(--mx) * 0.9), calc(var(--my) * 0.9), 0);
-  animation: orb-float-a 16s ease-in-out infinite alternate;
+  background: radial-gradient(circle, var(--orb-1), transparent 70%);
 }
 
 .orb-indigo {
@@ -789,9 +839,7 @@ async function handleSubmit() {
   height: 520px;
   top: -100px;
   right: -110px;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0) 70%);
-  transform: translate3d(calc(var(--mx) * -0.8), calc(var(--my) * 0.8), 0);
-  animation: orb-float-b 19s ease-in-out infinite alternate;
+  background: radial-gradient(circle, var(--orb-2), transparent 70%);
 }
 
 .orb-ocean {
@@ -799,9 +847,7 @@ async function handleSubmit() {
   height: 540px;
   bottom: -180px;
   left: 34%;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.24), rgba(16, 185, 129, 0) 72%);
-  transform: translate3d(calc(var(--mx) * 0.5), calc(var(--my) * -0.7), 0);
-  animation: orb-float-c 22s ease-in-out infinite alternate;
+  background: radial-gradient(circle, var(--orb-3), transparent 72%);
 }
 
 .orb-rose {
@@ -809,46 +855,7 @@ async function handleSubmit() {
   height: 380px;
   bottom: -80px;
   left: 6%;
-  background: radial-gradient(circle, rgba(251, 191, 36, 0.16), rgba(251, 191, 36, 0) 70%);
-  transform: translate3d(calc(var(--mx) * -0.6), calc(var(--my) * -0.5), 0);
-  animation: orb-float-a 20s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes orb-float-a {
-  0% {
-    margin-top: 0;
-    margin-left: 0;
-    scale: 1;
-  }
-  100% {
-    margin-top: 38px;
-    margin-left: 44px;
-    scale: 1.09;
-  }
-}
-
-@keyframes orb-float-b {
-  0% {
-    margin-top: 0;
-    margin-right: 0;
-    scale: 1;
-  }
-  100% {
-    margin-top: 46px;
-    margin-right: 36px;
-    scale: 1.12;
-  }
-}
-
-@keyframes orb-float-c {
-  0% {
-    margin-bottom: 0;
-    scale: 1;
-  }
-  100% {
-    margin-bottom: 42px;
-    scale: 1.08;
-  }
+  background: radial-gradient(circle, var(--orb-4), transparent 70%);
 }
 
 /* ==================== 顶部 Apple 灵动岛 ==================== */
@@ -867,37 +874,37 @@ async function handleSubmit() {
   height: 36px;
   padding: 0 16px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--surface-card);
   backdrop-filter: blur(22px) saturate(185%);
   -webkit-backdrop-filter: blur(22px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow:
-    0 10px 30px -8px rgba(13, 148, 136, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  color: #1e293b;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-body);
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
-  transition: all 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition:
+    padding 240ms var(--ease-out),
+    background-color 200ms ease,
+    box-shadow 220ms var(--ease-out),
+    transform 240ms var(--ease-out);
 }
 
 .dynamic-island.expanded {
-  height: 40px;
   padding: 0 20px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow:
-    0 14px 36px -8px rgba(13, 148, 136, 0.24),
-    inset 0 1px 0 #ffffff;
+  background: var(--surface-card-strong);
+  box-shadow: var(--shadow-md);
+  transform: scale(1.03);
 }
 
 .island-pulse {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
-  background: #0d9488;
-  box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.45);
-  animation: island-breathe 2.4s ease-out infinite;
   flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 0 rgba(var(--brand-rgb), 0.45);
+  animation: island-breathe 2.4s ease-out infinite;
 }
 
 .dynamic-island.secure .island-pulse {
@@ -913,15 +920,29 @@ async function handleSubmit() {
   letter-spacing: -0.01em;
 }
 
+/* Emil Blur-Mask 交叉淡变，避免文字切换重影 */
+.island-blur-enter-active,
+.island-blur-leave-active {
+  transition:
+    opacity 150ms var(--ease-out),
+    filter 150ms var(--ease-out);
+}
+
+.island-blur-enter-from,
+.island-blur-leave-to {
+  opacity: 0;
+  filter: blur(2px);
+}
+
 @keyframes island-breathe {
   0% {
-    box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.42);
+    box-shadow: 0 0 0 0 rgba(var(--brand-rgb), 0.42);
   }
   70% {
-    box-shadow: 0 0 0 8px rgba(13, 148, 136, 0);
+    box-shadow: 0 0 0 8px rgba(var(--brand-rgb), 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(13, 148, 136, 0);
+    box-shadow: 0 0 0 0 rgba(var(--brand-rgb), 0);
   }
 }
 
@@ -934,14 +955,14 @@ async function handleSubmit() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 22px;
-  animation: stage-enter 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  gap: 20px;
+  animation: stage-enter 280ms var(--ease-out) both;
 }
 
 @keyframes stage-enter {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.975);
+    transform: translateY(12px) scale(0.975);
   }
   to {
     opacity: 1;
@@ -950,39 +971,33 @@ async function handleSubmit() {
 }
 
 .liquid-card-wrap {
-  --gx: 50%;
-  --gy: 24%;
   position: relative;
   width: 100%;
   border-radius: 28px;
   padding: 1.5px;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 220ms var(--ease-out);
   will-change: transform;
 }
 
-/* Apple Intelligence 流动青玉极光边框 */
 .card-glow-ring {
   position: absolute;
   inset: -1px;
   border-radius: 29px;
-  background: conic-gradient(
-    from 0deg,
-    rgba(45, 212, 191, 0.6),
-    rgba(13, 148, 136, 0.5),
-    rgba(16, 185, 129, 0.55),
-    rgba(251, 191, 36, 0.42),
-    rgba(6, 182, 212, 0.52),
-    rgba(45, 212, 191, 0.6)
-  );
+  background: var(--ring-conic);
   opacity: 0.36;
   filter: blur(1px);
-  transition: opacity 0.35s ease;
+  transition: opacity 240ms var(--ease-out);
   animation: ring-spin 12s linear infinite;
 }
 
-.liquid-card-wrap:hover .card-glow-ring,
+@media (hover: hover) and (pointer: fine) {
+  .liquid-card-wrap:hover .card-glow-ring {
+    opacity: 0.72;
+  }
+}
+
 .liquid-card-wrap.focused .card-glow-ring {
-  opacity: 0.72;
+  opacity: 0.74;
 }
 
 @keyframes ring-spin {
@@ -997,34 +1012,28 @@ async function handleSubmit() {
   width: 100%;
   padding: 36px 34px 28px;
   border-radius: 27px;
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--surface-card);
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow:
-    0 28px 70px -16px rgba(13, 148, 136, 0.2),
-    0 10px 24px -10px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-md);
   overflow: hidden;
 }
 
-/* 跟随鼠标的苹果液态玻璃反光 */
 .glass-specular {
+  --gx: 50%;
+  --gy: 24%;
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: radial-gradient(
     360px circle at var(--gx) var(--gy),
-    rgba(255, 255, 255, 0.6),
-    rgba(20, 184, 166, 0.06) 42%,
+    rgba(255, 255, 255, 0.42),
+    rgba(var(--brand-accent-rgb), 0.08) 42%,
     transparent 70%
   );
   opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.glass-specular.visible {
-  opacity: 1;
+  transition: opacity 240ms var(--ease-out);
 }
 
 /* ==================== 动态 AI 能量球徽标 ==================== */
@@ -1041,6 +1050,7 @@ async function handleSubmit() {
   position: relative;
   width: 64px;
   height: 64px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1051,18 +1061,13 @@ async function handleSubmit() {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition:
+    transform 240ms var(--ease-out),
+    opacity 200ms ease;
 }
 
 .ring-a {
-  background: conic-gradient(
-    from 0deg,
-    rgba(13, 148, 136, 0.74),
-    rgba(45, 212, 191, 0.68),
-    rgba(16, 185, 129, 0.74),
-    rgba(251, 191, 36, 0.48),
-    rgba(13, 148, 136, 0.74)
-  );
+  background: var(--ring-conic);
   filter: blur(8px);
   opacity: 0.68;
   animation: orb-spin 7s linear infinite;
@@ -1070,19 +1075,18 @@ async function handleSubmit() {
 
 .ring-b {
   inset: 4px;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.58), rgba(20, 184, 166, 0.16));
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  border: 1.5px solid var(--glass-border);
+  background: linear-gradient(145deg, var(--surface-card), var(--brand-soft));
 }
 
 .ai-orb.active .ring-a {
-  transform: scale(1.14);
+  transform: scale(1.12);
   opacity: 0.88;
 }
 
 .ai-orb.busy .ring-a {
-  animation-duration: 1.6s;
-  transform: scale(1.18);
+  animation-duration: 1.4s;
+  transform: scale(1.16);
 }
 
 .ai-orb-core {
@@ -1090,6 +1094,7 @@ async function handleSubmit() {
   z-index: 2;
   width: 46px;
   height: 46px;
+  flex-shrink: 0;
   border-radius: 15px;
   display: inline-flex;
   align-items: center;
@@ -1098,10 +1103,10 @@ async function handleSubmit() {
   font-size: 16px;
   font-weight: 800;
   letter-spacing: 0.5px;
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 52%, #10b981 100%);
+  background: var(--brand-gradient);
   box-shadow:
-    0 10px 22px -4px rgba(13, 148, 136, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    0 10px 22px -4px rgba(var(--brand-rgb), 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 @keyframes orb-spin {
@@ -1113,18 +1118,19 @@ async function handleSubmit() {
 .brand-orb-header h1 {
   font-size: 21px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-primary);
   letter-spacing: -0.025em;
   line-height: 1.3;
+  text-wrap: balance;
 }
 
 .brand-subtitle {
   margin-top: 6px;
   font-size: 13px;
-  color: #64748b;
+  color: var(--app-muted);
 }
 
-/* ==================== iOS 弹性滑块切换 ==================== */
+/* ==================== iOS 分段切换（220ms ease-in-out，零弹跳噪音） ==================== */
 .segmented-control {
   position: relative;
   display: grid;
@@ -1132,9 +1138,9 @@ async function handleSubmit() {
   padding: 4px;
   margin-bottom: 22px;
   border-radius: 14px;
-  background: rgba(217, 242, 237, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.82);
-  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.05);
+  background: var(--surface-muted);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .segmented-thumb {
@@ -1144,11 +1150,11 @@ async function handleSubmit() {
   width: calc(50% - 4px);
   height: calc(100% - 8px);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--surface-card-strong);
   box-shadow:
-    0 4px 12px rgba(13, 148, 136, 0.15),
+    0 3px 10px rgba(var(--brand-rgb), 0.16),
     0 1px 2px rgba(15, 23, 42, 0.06);
-  transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 220ms var(--ease-in-out);
 }
 
 .segmented-thumb.right {
@@ -1161,15 +1167,21 @@ async function handleSubmit() {
   height: 36px;
   border: none;
   background: transparent;
-  color: #475569;
+  color: var(--text-secondary);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition:
+    color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.segmented-btn:active {
+  transform: scale(0.97);
 }
 
 .segmented-btn.active {
-  color: #0d9488;
+  color: var(--brand);
   font-weight: 600;
 }
 
@@ -1181,27 +1193,27 @@ async function handleSubmit() {
 .apple-form :deep(.el-form-item__label) {
   font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: var(--text-body);
   padding-bottom: 6px;
 }
 
 .apple-form :deep(.el-input__wrapper) {
   height: 44px;
   border-radius: 12px !important;
-  background: rgba(255, 255, 255, 0.78) !important;
-  box-shadow: 0 0 0 1px rgba(203, 213, 225, 0.68) inset !important;
+  background: var(--surface-input) !important;
 }
 
 .apple-form :deep(.el-input__wrapper.is-focus) {
-  background: #ffffff !important;
-  box-shadow:
-    0 0 0 1.5px #0d9488 inset,
-    0 0 0 4px rgba(13, 148, 136, 0.14) !important;
+  background: var(--surface-input-focus) !important;
 }
 
 .field-slide-enter-active,
 .field-slide-leave-active {
-  transition: all 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out),
+    max-height 200ms var(--ease-out),
+    margin-bottom 200ms var(--ease-out);
   overflow: hidden;
 }
 
@@ -1228,36 +1240,41 @@ async function handleSubmit() {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 52%, #10b981 100%);
+  background: var(--brand-gradient);
   border: none;
   box-shadow:
-    0 10px 24px -6px rgba(13, 148, 136, 0.44),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, filter 0.2s ease;
+    0 10px 24px -6px rgba(var(--brand-rgb), 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    box-shadow var(--duration-ui) var(--ease-out),
+    filter var(--duration-fast) ease;
 }
 
-.apple-submit-btn:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.04);
-  box-shadow:
-    0 14px 28px -6px rgba(13, 148, 136, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+@media (hover: hover) and (pointer: fine) {
+  .apple-submit-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.05);
+    box-shadow:
+      0 14px 28px -6px rgba(var(--brand-rgb), 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  }
 }
 
 .apple-submit-btn:active {
-  transform: translateY(0) scale(0.985);
+  transform: scale(0.97);
 }
 
 .card-footer-hint {
   margin-top: 20px;
   padding-top: 16px;
-  border-top: 1px solid rgba(203, 213, 225, 0.45);
+  border-top: 1px solid var(--divider-soft);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   font-size: 12.5px;
-  color: #64748b;
+  color: var(--app-muted);
 }
 
 .demo-fill-pill {
@@ -1266,26 +1283,35 @@ async function handleSubmit() {
   gap: 6px;
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(203, 213, 225, 0.72);
-  background: rgba(255, 255, 255, 0.72);
-  color: #475569;
+  border: 1px solid var(--app-border);
+  background: var(--surface-card);
+  color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
 }
 
-.demo-fill-pill:hover {
-  border-color: rgba(20, 184, 166, 0.48);
-  background: rgba(255, 255, 255, 0.96);
-  color: #0d9488;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .demo-fill-pill:hover {
+    border-color: var(--brand-border);
+    background: var(--surface-card-strong);
+    color: var(--brand);
+  }
+}
+
+.demo-fill-pill:active {
+  transform: scale(0.97);
 }
 
 .demo-fill-pill code {
   padding: 1px 6px;
   border-radius: 6px;
-  background: rgba(13, 148, 136, 0.1);
-  color: #0f766e;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
   font-family: ui-monospace, Consolas, monospace;
 }
 
@@ -1298,13 +1324,11 @@ async function handleSubmit() {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.62);
+  background: var(--surface-card);
   backdrop-filter: blur(20px) saturate(175%);
   -webkit-backdrop-filter: blur(20px) saturate(175%);
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  box-shadow:
-    0 12px 32px -10px rgba(13, 148, 136, 0.15),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
 }
 
 .dock-pill {
@@ -1314,25 +1338,32 @@ async function handleSubmit() {
   gap: 6px;
   padding: 6px 11px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.82);
-  color: #334155;
+  background: var(--surface-subtle);
+  border: 1px solid var(--glass-border);
+  color: var(--text-body);
   font-size: 12px;
   font-weight: 500;
   cursor: default;
-  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 180ms var(--ease-out),
+    background-color var(--duration-fast) ease,
+    box-shadow 180ms var(--ease-out),
+    color var(--duration-fast) ease;
 }
 
-.dock-pill:hover {
-  transform: translateY(-4px) scale(1.04);
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 8px 18px -6px rgba(13, 148, 136, 0.24);
-  color: #0f172a;
+@media (hover: hover) and (pointer: fine) {
+  .dock-pill:hover {
+    transform: translateY(-3px);
+    background: var(--surface-card-strong);
+    box-shadow: 0 8px 18px -6px rgba(var(--brand-rgb), 0.24);
+    color: var(--text-primary);
+  }
 }
 
 .dock-icon {
   width: 22px;
   height: 22px;
+  flex-shrink: 0;
   border-radius: 7px;
   display: inline-flex;
   align-items: center;
@@ -1340,52 +1371,79 @@ async function handleSubmit() {
   font-size: 13px;
 }
 
-.dock-icon.blue {
-  background: rgba(13, 148, 136, 0.13);
-  color: #0d9488;
+.dock-icon.primary {
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
-.dock-icon.indigo {
+.dock-icon.cyan {
   background: rgba(6, 182, 212, 0.14);
   color: #0891b2;
 }
 
-.dock-icon.sky {
+.dock-icon.emerald {
   background: rgba(16, 185, 129, 0.14);
   color: #059669;
 }
 
-.dock-icon.violet {
-  background: rgba(217, 119, 6, 0.13);
-  color: #b45309;
+.dock-icon.amber {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
 }
 
+/* 遵循 Emil Tooltip 规范：transform-origin 锚定底部触发源，相邻项 instant 零延迟切换 */
 .dock-tooltip {
   position: absolute;
   bottom: calc(100% + 10px);
   left: 50%;
-  transform: translateX(-50%);
   padding: 7px 12px;
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.86);
+  background: rgba(15, 23, 42, 0.9);
   backdrop-filter: blur(12px);
   color: #f8fafc;
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.2);
-}
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
 
-.tip-pop-enter-active,
-.tip-pop-leave-active {
-  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.tip-pop-enter-from,
-.tip-pop-leave-to {
+  transform-origin: bottom center;
   opacity: 0;
-  transform: translate(-50%, 4px) scale(0.95);
+  visibility: hidden;
+  transform: translate(-50%, 4px) scale(0.97);
+  transition:
+    opacity 125ms var(--ease-out),
+    transform 125ms var(--ease-out),
+    visibility 125ms;
+}
+
+.dock-tooltip.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0) scale(1);
+  transition:
+    opacity 125ms var(--ease-out),
+    transform 125ms var(--ease-out),
+    visibility 0ms;
+}
+
+.dock-tooltip.instant {
+  transition-duration: 0ms;
+}
+
+@media (max-width: 640px) {
+  .login-theme-float {
+    top: 14px;
+    right: 14px;
+  }
+
+  .dynamic-island-wrap {
+    top: 60px;
+  }
+
+  .apple-login-page {
+    padding-top: 112px;
+  }
 }
 
 @media (max-width: 520px) {
@@ -1408,12 +1466,24 @@ async function handleSubmit() {
   .ripple-ring,
   .card-glow-ring,
   .ring-a,
-  .island-pulse {
+  .island-pulse,
+  .login-stage {
     animation: none !important;
   }
 
-  .liquid-card-wrap {
+  .liquid-card-wrap,
+  .dynamic-island.expanded,
+  .dock-pill:hover,
+  .apple-submit-btn:hover,
+  .apple-submit-btn:active,
+  .demo-fill-pill:active,
+  .segmented-btn:active {
     transform: none !important;
+  }
+
+  .dock-tooltip,
+  .dock-tooltip.visible {
+    transform: translate(-50%, 0);
   }
 }
 </style>

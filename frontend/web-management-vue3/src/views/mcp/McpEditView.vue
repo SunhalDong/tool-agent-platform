@@ -861,9 +861,9 @@ onMounted(() => {
 
 .config-pill {
   font-size: 12px;
-  color: #4b5563;
-  background: #f3f5fa;
-  border: 1px solid #e7eaf3;
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--divider-soft);
   border-radius: 20px;
   padding: 3px 10px;
 }
@@ -872,7 +872,7 @@ onMounted(() => {
   font-family: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.6;
-  background: #fbfcfe;
+  background: var(--surface-code);
 }
 
 .config-error {
@@ -913,10 +913,10 @@ onMounted(() => {
 }
 
 .edit-tool-item {
-  border: 1px solid #e8ebf2;
+  border: 1px solid var(--divider-soft);
   border-radius: 10px;
   padding: 11px 14px;
-  background: #fbfcfe;
+  background: var(--surface-subtle);
 }
 
 .edit-tool-head {
@@ -929,11 +929,11 @@ onMounted(() => {
 .edit-tool-head .tool-name {
   font-size: 13px;
   font-weight: 600;
-  color: #1f2937;
+  color: var(--text-primary);
 }
 
 .edit-tool-desc {
-  color: #6b7280;
+  color: var(--app-muted);
   font-size: 12px;
   line-height: 1.5;
 }

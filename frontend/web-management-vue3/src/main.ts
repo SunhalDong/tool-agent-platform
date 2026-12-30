@@ -1,5 +1,6 @@
-import './assets/main.css'
 import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import './assets/main.css'
 
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
@@ -9,6 +10,10 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 
 import App from './App.vue'
 import router from './router'
+import { initTheme } from './utils/theme'
+
+// 挂载前先应用本地持久化主题，避免首屏闪烁
+initTheme()
 
 const app = createApp(App)
 

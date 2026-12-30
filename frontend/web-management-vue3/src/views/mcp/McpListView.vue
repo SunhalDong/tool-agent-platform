@@ -41,6 +41,22 @@ const list = ref<McpServer[]>([])
 const total = ref(0)
 const tags = ref<TagItem[]>([])
 
+const healthyCount = computed(() => list.value.filter((item) => item.healthStatus === HEALTH.OK).length)
+const totalToolsCount = computed(() => list.value.reduce((acc, item) => acc + (item.toolCount || 0), 0))
+const publicMcpCount = computed(() => list.value.filter((item) => item.isPublic === VISIBILITY.PUBLIC).length)
+
+function setHealthFilter(val: HealthFilter) {
+  query.health = val
+  onSearch()
+}
+
+function healthDotClass(row: McpServer): string {
+  if (testingId.value === row.id || syncingId.value === row.id) return 'warning'
+  if (row.healthStatus === HEALTH.OK) return 'online'
+  if (row.healthStatus === HEALTH.FAIL) return 'error'
+  return 'draft'
+}
+
 /** 仅拥有者可编辑 / 启停 / 公开私密 / 测试 / 同步 / 发布 / 删除；公开的他人服务只读可见 */
 function isOwner(row: McpServer): boolean {
   return auth.user?.id === row.userId
@@ -347,30 +363,83 @@ onMounted(() => {
       <el-button type="primary" :icon="Plus" size="large" @click="goCreate">新建 MCP 服务</el-button>
     </div>
 
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">MCP 服务总数</span>
+        <span class="kpi-value">{{ total }}</span>
+        <span class="kpi-sub">已登记的外部工具服务</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">连接可用</span>
+        <span class="kpi-value accent">{{ healthyCount }}</span>
+        <span class="kpi-sub">本页连通性校验通过</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">已同步工具</span>
+        <span class="kpi-value">{{ totalToolsCount }}</span>
+        <span class="kpi-sub">本页可授权给 Agent 调用</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">公开共享</span>
+        <span class="kpi-value">{{ publicMcpCount }}</span>
+        <span class="kpi-sub">本页团队成员可见服务</span>
+      </div>
+    </div>
+
     <!-- 筛选区 -->
-    <div class="panel filter-bar">
-      <el-input
-        v-model="query.keyword"
-        placeholder="搜索名称 / 简介"
-        clearable
-        style="width: 250px"
-        :prefix-icon="Search"
-        @keyup.enter="onSearch"
-        @clear="onSearch"
-      />
-      <el-select v-model="query.tag" placeholder="全部标签" style="width: 150px" @change="onSearch">
-        <el-option label="全部标签" value="" />
-        <el-option v-for="tag in tags" :key="tag.id" :label="tag.name" :value="tag.name" />
-      </el-select>
-      <el-select v-model="query.health" placeholder="全部状态" style="width: 140px" @change="onSearch">
-        <el-option label="全部状态" value="" />
-        <el-option label="可用" :value="HEALTH.OK" />
-        <el-option label="异常" :value="HEALTH.FAIL" />
-        <el-option label="待检测" :value="HEALTH_FILTER.NONE" />
-      </el-select>
-      <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
-      <el-button :icon="Refresh" @click="onReset">重置</el-button>
-      <div class="filter-count">共 {{ total }} 个服务</div>
+    <div class="panel filter-bar mcp-filter-bar">
+      <div class="pill-tabs" role="tablist" aria-label="健康状态筛选">
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: query.health === '' }"
+          @click="setHealthFilter('')"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: query.health === HEALTH.OK }"
+          @click="setHealthFilter(HEALTH.OK)"
+        >
+          可用
+        </button>
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: query.health === HEALTH.FAIL }"
+          @click="setHealthFilter(HEALTH.FAIL)"
+        >
+          异常
+        </button>
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: query.health === HEALTH_FILTER.NONE }"
+          @click="setHealthFilter(HEALTH_FILTER.NONE)"
+        >
+          待检测
+        </button>
+      </div>
+
+      <div class="mcp-filter-controls">
+        <el-input
+          v-model="query.keyword"
+          placeholder="搜索名称 / 简介"
+          clearable
+          style="width: 240px"
+          :prefix-icon="Search"
+          @keyup.enter="onSearch"
+          @clear="onSearch"
+        />
+        <el-select v-model="query.tag" placeholder="全部标签" style="width: 150px" @change="onSearch">
+          <el-option label="全部标签" value="" />
+          <el-option v-for="tag in tags" :key="tag.id" :label="tag.name" :value="tag.name" />
+        </el-select>
+        <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
+        <el-button :icon="Refresh" @click="onReset">重置</el-button>
+      </div>
     </div>
 
     <!-- 卡片列表 -->
@@ -378,6 +447,7 @@ onMounted(() => {
       <div v-for="row in list" :key="row.id" class="mcp-card">
         <div class="card-top">
           <div class="card-title-row">
+            <span class="status-dot" :class="healthDotClass(row)" :title="statusMeta(row).label" />
             <span class="mcp-name" :title="row.name">{{ row.name }}</span>
             <el-tag
               v-if="row.publishedVersion"
@@ -582,6 +652,18 @@ onMounted(() => {
   font-size: 12px;
 }
 
+.mcp-filter-bar {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mcp-filter-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .mcp-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
@@ -604,13 +686,45 @@ onMounted(() => {
   border-radius: var(--radius-lg);
   padding: 18px 20px 15px;
   box-shadow: var(--shadow-sm);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  animation: mcp-card-enter 260ms var(--ease-out) both;
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    border-color var(--duration-fast) ease;
 }
 
-.mcp-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--brand-border);
-  box-shadow: var(--shadow-md);
+.mcp-card:nth-child(2) { animation-delay: 40ms; }
+.mcp-card:nth-child(3) { animation-delay: 75ms; }
+.mcp-card:nth-child(4) { animation-delay: 105ms; }
+.mcp-card:nth-child(n + 5) { animation-delay: 130ms; }
+
+@keyframes mcp-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mcp-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--brand-border);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-card {
+    animation: none;
+  }
+
+  .mcp-card:hover {
+    transform: none;
+  }
 }
 
 .card-top {
@@ -668,7 +782,7 @@ onMounted(() => {
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--surface-subtle);
-  border: 1px solid #edf1f7;
+  border: 1px solid var(--divider-soft);
   margin-bottom: 12px;
 }
 
@@ -685,12 +799,13 @@ onMounted(() => {
 }
 
 .meta-label {
-  color: #9ca3af;
+  color: var(--text-faint);
   flex-shrink: 0;
 }
 
 .meta-value {
-  color: #374151;
+  color: var(--text-body);
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -715,17 +830,17 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--app-muted);
 }
 
 .public-label {
-  color: #4b5563;
+  color: var(--text-secondary);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .readonly-hint {
-  color: #9ca3af;
+  color: var(--text-faint);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -769,14 +884,14 @@ onMounted(() => {
 }
 
 .drawer-conn-text {
-  color: #4b5563;
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .drawer-hint {
-  color: #9ca3af;
+  color: var(--text-faint);
   font-size: 12px;
   margin-bottom: 4px;
 }
@@ -812,25 +927,25 @@ onMounted(() => {
 .tool-name {
   font-size: 14px;
   font-weight: 600;
-  color: #1f2937;
+  color: var(--text-primary);
 }
 
 .tool-code {
-  color: #9ca3af;
+  color: var(--text-faint);
   font-size: 11px;
   padding-top: 2px;
 }
 
 .tool-desc {
   margin: 8px 0 10px;
-  color: #4b5563;
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.55;
 }
 
 .tool-schema-label {
   font-size: 11px;
-  color: #9ca3af;
+  color: var(--text-faint);
   margin-bottom: 5px;
   letter-spacing: 0.3px;
 }

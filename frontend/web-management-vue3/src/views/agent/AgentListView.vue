@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ChatDotRound, Delete, EditPen, Plus, Refresh, Search } from '@element-plus/icons-vue'
@@ -36,6 +36,18 @@ const currentUserId = getCurrentUserId()
 const loading = ref(false)
 const list = ref<AgentListVO[]>([])
 const total = ref(0)
+
+const publishedCount = computed(
+  () => list.value.filter((item) => item.status === AGENT_STATUS.PUBLISHED).length,
+)
+const publicCount = computed(
+  () => list.value.filter((item) => item.isPublic === FLAG.ON).length,
+)
+
+function setVisibilityFilter(val: number | undefined) {
+  query.visibility = val
+  handleSearch()
+}
 const options = ref<AgentOptionsVO>({
   mcpServers: [],
   standaloneTools: [],
@@ -268,33 +280,81 @@ onMounted(() => {
   <div class="agent-list-page">
     <div class="page-heading">
       <div>
-        <h1>Agent 管理</h1>
-        <p>创建并编排智能体：配置提示词、模型参数，挂载 MCP 服务与 Skill，发布后可进入对话。</p>
+        <h1 class="page-title">Agent 管理</h1>
+        <p class="page-subtitle">创建并编排智能体：配置系统提示词、大模型参数，挂载 MCP 工具与 Skills，发布后即可开启流式对话。</p>
       </div>
       <el-button type="primary" size="large" :icon="Plus" @click="router.push('/agents/new')">
         新建 Agent
       </el-button>
     </div>
 
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">智能体总数</span>
+        <span class="kpi-value">{{ total }}</span>
+        <span class="kpi-sub">当前筛选范围内全部 Agent</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">已发布可对话</span>
+        <span class="kpi-value accent">{{ publishedCount }}</span>
+        <span class="kpi-sub">本页已发布版本数量</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">公开共享</span>
+        <span class="kpi-value">{{ publicCount }}</span>
+        <span class="kpi-sub">本页对团队可见智能体</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">标签分类</span>
+        <span class="kpi-value">{{ options.tags.length }}</span>
+        <span class="kpi-sub">可用于按场景快速检索</span>
+      </div>
+    </div>
+
     <div class="panel filter-panel">
-      <el-input
-        v-model="query.keyword"
-        class="keyword-input"
-        placeholder="搜索 Agent 名称或描述"
-        clearable
-        :prefix-icon="Search"
-        @keyup.enter="handleSearch"
-        @clear="handleSearch"
-      />
-      <el-select v-model="query.visibility" clearable placeholder="可见性：全部" class="status-select">
-        <el-option label="已公开" :value="FLAG.ON" />
-        <el-option label="私密" :value="FLAG.OFF" />
-      </el-select>
-      <el-select v-model="query.tagId" clearable placeholder="选择标签" class="tag-select">
-        <el-option v-for="tag in options.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
-      </el-select>
-      <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
-      <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <div class="pill-tabs" role="tablist" aria-label="可见性筛选">
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: query.visibility === undefined }"
+          @click="setVisibilityFilter(undefined)"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: query.visibility === FLAG.ON }"
+          @click="setVisibilityFilter(FLAG.ON)"
+        >
+          已公开
+        </button>
+        <button
+          type="button"
+          class="pill-tab"
+          :class="{ active: query.visibility === FLAG.OFF }"
+          @click="setVisibilityFilter(FLAG.OFF)"
+        >
+          私密
+        </button>
+      </div>
+
+      <div class="filter-controls">
+        <el-input
+          v-model="query.keyword"
+          class="keyword-input"
+          placeholder="搜索 Agent 名称或简介"
+          clearable
+          :prefix-icon="Search"
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
+        />
+        <el-select v-model="query.tagId" clearable placeholder="按标签筛选" class="tag-select" @change="handleSearch">
+          <el-option v-for="tag in options.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
+        </el-select>
+        <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+        <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      </div>
     </div>
 
     <div v-loading="loading" class="agent-card-wrap">
@@ -310,7 +370,14 @@ onMounted(() => {
               <img v-if="row.avatar" :src="row.avatar" :alt="row.name" class="agent-avatar-img" />
               <span v-else class="agent-avatar">{{ (row.name || 'A').slice(0, 1) }}</span>
               <div class="card-title">
-                <h3 :title="row.name">{{ row.name }}</h3>
+                <div class="card-title-row">
+                  <h3 :title="row.name">{{ row.name }}</h3>
+                  <span
+                    class="status-dot"
+                    :class="row.status === AGENT_STATUS.PUBLISHED ? 'online' : 'draft'"
+                    :title="agentStatusLabel(row.status)"
+                  />
+                </div>
                 <span class="agent-type">{{ agentTypeLabel(row.agentType) }} · {{ editModeLabel(row.editMode) }}</span>
               </div>
             </div>
@@ -330,35 +397,39 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="card-status-row">
-            <el-tag :type="agentStatusTagType(row.status)" effect="light" round>
-              {{ agentStatusLabel(row.status) }}
-            </el-tag>
-            <span class="publish-time">
-              {{ row.publishedAt ? `发布于 ${formatAgentDate(row.publishedAt)}` : '尚未发布' }}
-            </span>
-          </div>
-
-          <p class="card-desc" :title="row.description || ''">{{ row.description || '暂无简介' }}</p>
+          <p class="card-desc" :title="row.description || ''">{{ row.description || '暂无简介，点击编排补充人设与提示词。' }}</p>
 
           <div class="card-tags">
-            <el-tag v-for="tag in row.tags" :key="tag.id" size="small" effect="plain" type="info">
+            <el-tag :type="agentStatusTagType(row.status)" size="small" effect="light" round>
+              {{ agentStatusLabel(row.status) }}
+            </el-tag>
+            <el-tag v-if="row.publishedVersion" size="small" type="success" effect="plain" round>
+              {{ row.publishedVersion }}
+            </el-tag>
+            <el-tag v-for="tag in row.tags" :key="tag.id" size="small" effect="plain" type="info" round>
               {{ tag.name }}
             </el-tag>
-            <span v-if="!row.tags || row.tags.length === 0" class="muted">暂无标签</span>
+            <span v-if="!row.tags || row.tags.length === 0" class="muted">无标签</span>
           </div>
 
           <div class="card-meta">
-            <div><span class="meta-label">拥有人</span><span>{{ row.ownerName || '-' }}</span></div>
-            <div><span class="meta-label">更新时间</span><span>{{ formatAgentDate(row.updatedAt) }}</span></div>
+            <div><span class="meta-label">拥有人</span><span class="meta-val">{{ row.ownerName || '-' }}</span></div>
+            <div><span class="meta-label">更新</span><span class="meta-val tabular-nums">{{ formatAgentDate(row.updatedAt) }}</span></div>
           </div>
 
           <div class="card-footer">
-            <div class="version-info">
-              <el-tag v-if="row.publishedVersion" type="success" effect="plain">{{ row.publishedVersion }}</el-tag>
-              <span v-else class="muted">未发布</span>
-            </div>
+            <span class="publish-time tabular-nums">
+              {{ row.publishedAt ? `发布于 ${formatAgentDate(row.publishedAt)}` : '草稿状态' }}
+            </span>
             <div class="card-actions">
+              <el-button
+                v-if="row.ownerId === currentUserId"
+                size="small"
+                :icon="EditPen"
+                @click="goEdit(row)"
+              >
+                编排
+              </el-button>
               <el-button
                 type="primary"
                 size="small"
@@ -368,19 +439,19 @@ onMounted(() => {
                 :title="canChat(row) ? '进入对话' : '请先发布版本'"
                 @click="goChat(row)"
               >
-                对话
+                开启对话
               </el-button>
               <el-dropdown
                 v-if="row.ownerId === currentUserId"
                 trigger="click"
                 @command="handleMore($event, row)"
               >
-                <el-button text type="primary" size="small">更多操作</el-button>
+                <el-button text size="small" class="more-link-btn">更多</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="info" :icon="EditPen">编辑信息</el-dropdown-item>
-                    <el-dropdown-item command="edit" :icon="EditPen">编辑/编排</el-dropdown-item>
-                    <el-dropdown-item command="delete" :icon="Delete" divided>删除</el-dropdown-item>
+                    <el-dropdown-item command="info" :icon="EditPen">编辑基础信息</el-dropdown-item>
+                    <el-dropdown-item command="edit" :icon="EditPen">进入完整编排</el-dropdown-item>
+                    <el-dropdown-item command="delete" :icon="Delete" divided>删除 Agent</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -477,21 +548,40 @@ onMounted(() => {
 .filter-panel {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.filter-controls {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 14px 16px;
 }
 
 .keyword-input {
-  width: 280px;
-}
-
-.status-select {
-  width: 148px;
+  width: 240px;
 }
 
 .tag-select {
-  width: 160px;
+  width: 156px;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.meta-val {
+  color: var(--text-body);
+}
+
+.more-link-btn {
+  color: var(--app-muted);
 }
 
 .agent-card-wrap {
@@ -513,13 +603,45 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  animation: card-enter 260ms var(--ease-out) both;
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    border-color var(--duration-fast) ease;
 }
 
-.agent-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--brand-border);
-  box-shadow: var(--shadow-md);
+.agent-card:nth-child(2) { animation-delay: 40ms; }
+.agent-card:nth-child(3) { animation-delay: 75ms; }
+.agent-card:nth-child(4) { animation-delay: 105ms; }
+.agent-card:nth-child(n + 5) { animation-delay: 130ms; }
+
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--brand-border);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-card {
+    animation: none;
+  }
+
+  .agent-card:hover {
+    transform: none;
+  }
 }
 
 .card-head {
@@ -546,7 +668,7 @@ onMounted(() => {
   justify-content: center;
   color: #ffffff;
   background: var(--brand-gradient);
-  box-shadow: 0 6px 14px rgba(13, 148, 136, 0.26);
+  box-shadow: 0 6px 14px rgba(var(--brand-rgb), 0.26);
   font-weight: 700;
   font-size: 16px;
 }

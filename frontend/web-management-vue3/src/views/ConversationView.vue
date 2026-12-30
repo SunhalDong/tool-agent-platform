@@ -995,125 +995,136 @@ onMounted(() => {
         </header>
 
         <div ref="messagesContainerRef" v-loading="msgLoading" class="chat-messages">
-          <div v-if="chatMessages.length === 0" class="chat-empty-state">
-            <div class="empty-icon active">AI</div>
-            <div class="chat-opening">
-              {{ detail?.openingMessage || '你好！输入消息开始对话。' }}
-            </div>
-            <div
-              v-if="detail?.suggestedQuestions && detail.suggestedQuestions.length > 0"
-              class="chat-suggestions"
-            >
-              <el-button
-                v-for="(q, idx) in detail.suggestedQuestions"
-                :key="idx"
-                size="small"
-                @click="handleSend(q)"
+          <div class="chat-messages-inner">
+            <div v-if="chatMessages.length === 0" class="chat-empty-state">
+              <div class="empty-icon active">AI</div>
+              <h2 class="empty-agent-name">{{ detail?.agentName || '智能体工作台' }}</h2>
+              <div class="chat-opening">
+                {{ detail?.openingMessage || '你好！输入消息开始对话。' }}
+              </div>
+              <div
+                v-if="detail?.suggestedQuestions && detail.suggestedQuestions.length > 0"
+                class="chat-suggestions"
               >
-                {{ q }}
-              </el-button>
+                <button
+                  v-for="(q, idx) in detail.suggestedQuestions"
+                  :key="idx"
+                  type="button"
+                  class="suggestion-card"
+                  @click="handleSend(q)"
+                >
+                  <span class="suggestion-text">{{ q }}</span>
+                  <span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+              </div>
             </div>
+
+            <template v-else>
+              <div
+                v-for="msg in chatMessages"
+                :key="String(msg.id)"
+                class="msg-row"
+                :class="msg.role === 'user' ? 'user' : msg.role === 'system' ? 'system' : 'assistant'"
+              >
+                <div class="msg-avatar" :class="msg.role">
+                  {{ msg.role === 'user' ? '我' : 'AI' }}
+                </div>
+
+                <div class="msg-body">
+                  <div class="msg-bubble" :class="{ 'is-markdown': msg.role === 'assistant' }">
+                    <div
+                      v-if="msg.role === 'assistant'"
+                      class="markdown-body"
+                      v-html="renderMarkdown(msg.content)"
+                    />
+                    <span v-else>{{ msg.content }}</span>
+                    <span v-if="msg.streaming" class="streaming-cursor" />
+                  </div>
+
+                  <!-- 回答下方小徽章 + 操作区 -->
+                  <div v-if="msg.role === 'assistant'" class="msg-footer">
+                    <el-tooltip
+                      v-if="toolSummaryByAssistantKey.get(String(msg.id))"
+                      :content="`点击查看右侧详情：${toolSummaryByAssistantKey.get(String(msg.id))!.toolNames.join('、')}`"
+                      placement="top"
+                    >
+                      <button
+                        type="button"
+                        class="tool-badge-btn"
+                        :class="{
+                          running: toolSummaryByAssistantKey.get(String(msg.id))!.running,
+                          active:
+                            inspectorOpen &&
+                            inspectorTab === 'traces' &&
+                            selectedTraceTurn === toolSummaryByAssistantKey.get(String(msg.id))!.turnIndex,
+                        }"
+                        @click="openTracesForTurn(toolSummaryByAssistantKey.get(String(msg.id))!.turnIndex)"
+                      >
+                        <span class="tool-badge-dot" />
+                        {{
+                          toolSummaryByAssistantKey.get(String(msg.id))!.running
+                            ? `正在调用工具 (${toolSummaryByAssistantKey.get(String(msg.id))!.count})...`
+                            : `本次调用了 ${toolSummaryByAssistantKey.get(String(msg.id))!.count} 个工具`
+                        }}
+                      </button>
+                    </el-tooltip>
+
+                    <template v-if="!msg.streaming">
+                      <el-button
+                        text
+                        size="small"
+                        :type="msg.feedback === 1 ? 'primary' : 'info'"
+                        @click="handleFeedback(msg, 1)"
+                      >
+                        {{ msg.feedback === 1 ? '已点赞' : '点赞' }}
+                      </el-button>
+                      <el-button
+                        text
+                        size="small"
+                        :type="msg.feedback === -1 ? 'danger' : 'info'"
+                        @click="handleFeedback(msg, -1)"
+                      >
+                        {{ msg.feedback === -1 ? '已点踩' : '点踩' }}
+                      </el-button>
+                      <span v-if="msg.tokenUsage && msg.tokenUsage > 0">
+                        Tokens: {{ msg.tokenUsage }}
+                      </span>
+                      <span v-if="msg.createdAt">{{ formatTime(msg.createdAt) }}</span>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </template>
           </div>
-
-          <template v-else>
-            <div
-              v-for="msg in chatMessages"
-              :key="String(msg.id)"
-              class="msg-row"
-              :class="msg.role === 'user' ? 'user' : msg.role === 'system' ? 'system' : 'assistant'"
-            >
-              <div class="msg-avatar" :class="msg.role">
-                {{ msg.role === 'user' ? '我' : 'AI' }}
-              </div>
-
-              <div class="msg-body">
-                <div class="msg-bubble" :class="{ 'is-markdown': msg.role === 'assistant' }">
-                  <div
-                    v-if="msg.role === 'assistant'"
-                    class="markdown-body"
-                    v-html="renderMarkdown(msg.content)"
-                  />
-                  <span v-else>{{ msg.content }}</span>
-                  <span v-if="msg.streaming" class="streaming-cursor" />
-                </div>
-
-                <!-- 回答下方小徽章 + 操作区 -->
-                <div v-if="msg.role === 'assistant'" class="msg-footer">
-                  <el-tooltip
-                    v-if="toolSummaryByAssistantKey.get(String(msg.id))"
-                    :content="`点击查看右侧详情：${toolSummaryByAssistantKey.get(String(msg.id))!.toolNames.join('、')}`"
-                    placement="top"
-                  >
-                    <button
-                      type="button"
-                      class="tool-badge-btn"
-                      :class="{
-                        running: toolSummaryByAssistantKey.get(String(msg.id))!.running,
-                        active:
-                          inspectorOpen &&
-                          inspectorTab === 'traces' &&
-                          selectedTraceTurn === toolSummaryByAssistantKey.get(String(msg.id))!.turnIndex,
-                      }"
-                      @click="openTracesForTurn(toolSummaryByAssistantKey.get(String(msg.id))!.turnIndex)"
-                    >
-                      <span class="tool-badge-dot" />
-                      {{
-                        toolSummaryByAssistantKey.get(String(msg.id))!.running
-                          ? `正在调用工具 (${toolSummaryByAssistantKey.get(String(msg.id))!.count})...`
-                          : `本次调用了 ${toolSummaryByAssistantKey.get(String(msg.id))!.count} 个工具`
-                      }}
-                    </button>
-                  </el-tooltip>
-
-                  <template v-if="!msg.streaming">
-                    <el-button
-                      text
-                      size="small"
-                      :type="msg.feedback === 1 ? 'primary' : 'info'"
-                      @click="handleFeedback(msg, 1)"
-                    >
-                      {{ msg.feedback === 1 ? '已点赞' : '点赞' }}
-                    </el-button>
-                    <el-button
-                      text
-                      size="small"
-                      :type="msg.feedback === -1 ? 'danger' : 'info'"
-                      @click="handleFeedback(msg, -1)"
-                    >
-                      {{ msg.feedback === -1 ? '已点踩' : '点踩' }}
-                    </el-button>
-                    <span v-if="msg.tokenUsage && msg.tokenUsage > 0">
-                      Tokens: {{ msg.tokenUsage }}
-                    </span>
-                    <span v-if="msg.createdAt">{{ formatTime(msg.createdAt) }}</span>
-                  </template>
-                </div>
-              </div>
-            </div>
-          </template>
         </div>
 
         <div class="chat-input-area">
-          <el-input
-            v-model="inputValue"
-            type="textarea"
-            :autosize="{ minRows: 2, maxRows: 5 }"
-            :disabled="streaming || detail?.status === 0"
-            placeholder="输入消息，Enter 发送，Shift+Enter 换行"
-            @keydown.enter="handleEnterKey"
-          />
-          <div class="chat-input-actions">
-            <el-button v-if="streaming" type="danger" @click="handleStop">
-              停止生成
-            </el-button>
-            <el-button
-              v-else
-              type="primary"
-              :disabled="!inputValue.trim() || detail?.status === 0"
-              @click="handleSend()"
-            >
-              发送
-            </el-button>
+          <div class="chat-composer">
+            <el-input
+              v-model="inputValue"
+              type="textarea"
+              :autosize="{ minRows: 2, maxRows: 6 }"
+              :disabled="streaming || detail?.status === 0"
+              placeholder="输入消息，Enter 发送，Shift + Enter 换行..."
+              @keydown.enter="handleEnterKey"
+            />
+            <div class="chat-input-actions">
+              <span class="chat-input-hint">
+                {{ detail?.status === 0 ? '该会话已结束' : 'Enter 发送 · Shift + Enter 换行' }}
+              </span>
+              <el-button v-if="streaming" type="danger" round @click="handleStop">
+                停止生成
+              </el-button>
+              <el-button
+                v-else
+                type="primary"
+                round
+                :disabled="!inputValue.trim() || detail?.status === 0"
+                @click="handleSend()"
+              >
+                发送消息
+              </el-button>
+            </div>
           </div>
         </div>
       </template>
@@ -1277,13 +1288,13 @@ onMounted(() => {
 <style scoped>
 .conversation-page {
   display: flex;
-  height: calc(100vh - 110px);
-  min-height: 560px;
+  height: calc(100vh - 24px);
+  min-height: 580px;
   background: var(--surface-card);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   font-size: 14px;
@@ -1291,21 +1302,21 @@ onMounted(() => {
 }
 
 .conversation-sidebar {
-  width: 300px;
-  min-width: 268px;
+  width: 286px;
+  min-width: 256px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid rgba(203, 213, 225, 0.48);
-  background: rgba(255, 255, 255, 0.48);
+  border-right: 1px solid var(--divider-soft);
+  background: var(--surface-pane);
 }
 
 .sidebar-top {
   padding: 14px;
-  border-bottom: 1px solid rgba(203, 213, 225, 0.42);
+  border-bottom: 1px solid var(--divider-soft);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.56);
+  background: var(--surface-card);
 }
 
 .scoped-agent-bar {
@@ -1315,10 +1326,10 @@ onMounted(() => {
   gap: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(13, 148, 136, 0.1);
-  border: 1px solid rgba(20, 184, 166, 0.28);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
   font-size: 13px;
-  color: #115e59;
+  color: var(--brand-deep);
 }
 
 .scoped-agent-name {
@@ -1339,20 +1350,29 @@ onMounted(() => {
   gap: 6px;
   padding: 7px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: var(--surface-card);
+  border: 1px solid var(--glass-border);
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
 }
 
-.agent-group-header:hover {
-  background: rgba(255, 255, 255, 0.88);
+@media (hover: hover) and (pointer: fine) {
+  .agent-group-header:hover {
+    background: var(--surface-card-strong);
+  }
+}
+
+.agent-group-header:active {
+  transform: scale(0.98);
 }
 
 .agent-group-header.focused {
-  background: rgba(13, 148, 136, 0.1);
-  border-color: rgba(20, 184, 166, 0.3);
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
 }
 
 .agent-group-left {
@@ -1382,8 +1402,10 @@ onMounted(() => {
 
 .agent-group-count {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface-card-strong);
+  border: 1px solid var(--divider-soft);
   border-radius: 10px;
   padding: 0 7px;
   line-height: 20px;
@@ -1412,6 +1434,7 @@ onMounted(() => {
 }
 
 .conv-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1421,18 +1444,37 @@ onMounted(() => {
   border-radius: 12px;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
 }
 
-.conv-item:hover {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(255, 255, 255, 0.9);
+.conv-item.active::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--brand);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .conv-item:hover {
+    background: var(--surface-card);
+    border-color: var(--glass-border);
+  }
+}
+
+.conv-item:active {
+  transform: scale(0.985);
 }
 
 .conv-item.active {
-  background: rgba(13, 148, 136, 0.11);
-  border-color: rgba(20, 184, 166, 0.3);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
 }
 
 .conv-item-main {
@@ -1451,13 +1493,14 @@ onMounted(() => {
 }
 
 .conv-item.active .conv-item-title {
-  color: #0f766e;
+  color: var(--brand);
   font-weight: 600;
 }
 
 .conv-item-meta {
   margin-top: 4px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--app-muted);
   display: flex;
   align-items: center;
@@ -1468,7 +1511,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--duration-fast) ease;
 }
 
 .conv-item:hover .conv-item-actions,
@@ -1478,10 +1521,10 @@ onMounted(() => {
 
 .sidebar-footer {
   padding: 10px;
-  border-top: 1px solid rgba(203, 213, 225, 0.42);
+  border-top: 1px solid var(--divider-soft);
   display: flex;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.56);
+  background: var(--surface-card);
 }
 
 .conversation-main {
@@ -1489,18 +1532,18 @@ onMounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.34);
+  background: transparent;
 }
 
 .chat-header {
   height: 58px;
   padding: 0 20px;
-  border-bottom: 1px solid rgba(203, 213, 225, 0.45);
+  border-bottom: 1px solid var(--divider-soft);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(255, 255, 255, 0.62);
+  background: var(--surface-card);
 }
 
 .chat-header-left {
@@ -1514,7 +1557,7 @@ onMounted(() => {
   font-size: 16px;
   font-weight: 600;
   color: var(--text-primary);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1539,31 +1582,46 @@ onMounted(() => {
   margin-right: 4px;
   border-radius: 999px;
   border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(255, 251, 235, 0.88);
-  color: #b45309;
+  background: rgba(245, 158, 11, 0.13);
+  color: #d97706;
   font-size: 12px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 20px;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
 }
 
-.tool-badge-btn:hover,
+@media (hover: hover) and (pointer: fine) {
+  .tool-badge-btn:hover {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(245, 158, 11, 0.55);
+  }
+}
+
+.tool-badge-btn:active {
+  transform: scale(0.97);
+}
+
 .tool-badge-btn.active {
-  background: #fef3c7;
+  background: rgba(245, 158, 11, 0.22);
   border-color: #f59e0b;
-  color: #92400e;
 }
 
 .tool-badge-btn.running {
-  background: rgba(13, 148, 136, 0.11);
-  border-color: rgba(20, 184, 166, 0.36);
-  color: #0d9488;
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand);
 }
 
 .tool-badge-dot {
   width: 6px;
   height: 6px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: currentColor;
 }
@@ -1573,15 +1631,15 @@ onMounted(() => {
   min-width: 308px;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid rgba(203, 213, 225, 0.48);
-  background: rgba(255, 255, 255, 0.48);
+  border-left: 1px solid var(--divider-soft);
+  background: var(--surface-pane);
 }
 
 .inspector-header {
   height: 58px;
   padding: 0 14px;
-  border-bottom: 1px solid rgba(203, 213, 225, 0.45);
-  background: rgba(255, 255, 255, 0.62);
+  border-bottom: 1px solid var(--divider-soft);
+  background: var(--surface-card);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1592,7 +1650,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  background: rgba(217, 242, 237, 0.62);
+  background: var(--surface-muted);
   padding: 3px;
   border-radius: 10px;
 }
@@ -1609,27 +1667,36 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.16s ease;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
+}
+
+.inspector-tab:active {
+  transform: scale(0.97);
 }
 
 .inspector-tab.active {
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface-card-strong);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.11);
+  box-shadow: 0 2px 8px rgba(var(--brand-rgb), 0.12);
 }
 
 .inspector-count {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   padding: 0 6px;
   border-radius: 8px;
-  background: rgba(203, 213, 225, 0.45);
+  background: var(--divider-soft);
   color: var(--text-secondary);
   line-height: 18px;
 }
 
 .inspector-tab.active .inspector-count {
-  background: rgba(13, 148, 136, 0.11);
+  background: var(--brand-soft);
   color: var(--brand);
 }
 
@@ -1646,10 +1713,10 @@ onMounted(() => {
   padding: 7px 10px;
   margin-bottom: 12px;
   border-radius: 10px;
-  background: rgba(13, 148, 136, 0.1);
-  border: 1px solid rgba(20, 184, 166, 0.28);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
   font-size: 13px;
-  color: #115e59;
+  color: var(--brand-deep);
 }
 
 .trace-list {
@@ -1659,9 +1726,9 @@ onMounted(() => {
 }
 
 .trace-card {
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 14px -4px rgba(13, 148, 136, 0.09);
+  background: var(--surface-card-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-xs);
   border-radius: 12px;
   padding: 12px;
   font-size: 13px;
@@ -1677,8 +1744,9 @@ onMounted(() => {
 
 .trace-turn {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  background: rgba(217, 242, 237, 0.72);
+  background: var(--surface-muted);
   padding: 1px 7px;
   border-radius: 6px;
   flex-shrink: 0;
@@ -1697,6 +1765,7 @@ onMounted(() => {
 
 .trace-meta {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--app-muted);
   margin-bottom: 8px;
 }
@@ -1713,14 +1782,14 @@ onMounted(() => {
 }
 
 .trace-section-label.error {
-  color: #dc2626;
+  color: #ef4444;
 }
 
 .trace-card pre {
   margin: 0;
   padding: 8px 10px;
-  background: rgba(241, 245, 252, 0.85);
-  border: 1px solid rgba(203, 213, 225, 0.45);
+  background: var(--surface-code);
+  border: 1px solid var(--divider-soft);
   border-radius: 8px;
   max-height: 170px;
   overflow: auto;
@@ -1733,7 +1802,7 @@ onMounted(() => {
 }
 
 .tool-error {
-  color: #dc2626;
+  color: #ef4444;
 }
 
 .capability-group {
@@ -1751,15 +1820,15 @@ onMounted(() => {
   font-size: 13px;
   color: var(--text-faint);
   padding: 12px;
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px dashed rgba(148, 163, 184, 0.45);
+  background: var(--surface-subtle);
+  border: 1px dashed var(--border-strong);
   border-radius: 12px;
 }
 
 .capability-card {
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 14px -4px rgba(13, 148, 136, 0.08);
+  background: var(--surface-card-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-xs);
   border-radius: 12px;
   padding: 12px;
   margin-bottom: 8px;
@@ -1799,12 +1868,20 @@ onMounted(() => {
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 22px 24px;
-  background: rgba(242, 251, 249, 0.46);
+  padding: 24px 24px 16px;
+  background: var(--surface-subtle);
+}
+
+.chat-messages-inner {
+  max-width: 820px;
+  min-height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .chat-empty-state {
-  height: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1813,17 +1890,18 @@ onMounted(() => {
   font-size: 14px;
   color: var(--app-muted);
   text-align: center;
-  padding: 24px;
+  padding: 24px 12px;
 }
 
 .empty-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 16px;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 18px;
   background: rgba(148, 163, 184, 0.35);
   color: #ffffff;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1831,27 +1909,81 @@ onMounted(() => {
 
 .empty-icon.active {
   background: var(--brand-gradient);
-  box-shadow: 0 10px 24px rgba(13, 148, 136, 0.28);
+  box-shadow: 0 12px 28px -4px rgba(var(--brand-rgb), 0.34);
+}
+
+.empty-agent-name {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
 }
 
 .chat-opening {
-  max-width: 540px;
+  max-width: 560px;
   font-size: 14px;
   line-height: 1.65;
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  box-shadow: 0 8px 22px -8px rgba(13, 148, 136, 0.13);
+  color: var(--text-body);
+  background: var(--surface-card-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
   border-radius: 16px;
-  padding: 15px 20px;
+  padding: 14px 20px;
 }
 
 .chat-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 600px;
+  margin-top: 4px;
+}
+
+.suggestion-card {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  max-width: 560px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface-card);
+  color: var(--text-body);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .suggestion-card:hover {
+    background: var(--surface-card-strong);
+    border-color: var(--brand-border);
+    color: var(--brand);
+    transform: translateY(-1px);
+  }
+}
+
+.suggestion-card:active {
+  transform: scale(0.98);
+}
+
+.suggestion-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.suggestion-arrow {
+  color: var(--text-faint);
+  font-size: 13px;
+  flex-shrink: 0;
 }
 
 .msg-row {
@@ -1880,12 +2012,12 @@ onMounted(() => {
 
 .msg-avatar.user {
   background: var(--brand-gradient);
-  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.26);
+  box-shadow: 0 4px 12px rgba(var(--brand-rgb), 0.26);
 }
 
 .msg-avatar.assistant {
-  background: linear-gradient(135deg, #06b6d4, #0d9488, #10b981);
-  box-shadow: 0 4px 12px rgba(6, 182, 212, 0.24);
+  background: var(--assistant-gradient);
+  box-shadow: 0 4px 12px rgba(var(--brand-accent-rgb), 0.24);
 }
 
 .msg-avatar.system {
@@ -1920,21 +2052,21 @@ onMounted(() => {
   background: var(--brand-gradient);
   color: #ffffff;
   border-top-right-radius: 5px;
-  box-shadow: 0 6px 18px -4px rgba(13, 148, 136, 0.34);
+  box-shadow: 0 6px 18px -4px rgba(var(--brand-rgb), 0.34);
 }
 
 .msg-row.assistant .msg-bubble {
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--surface-card-strong);
   color: var(--text-primary);
-  border: 1px solid rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--glass-border);
   border-top-left-radius: 5px;
-  box-shadow: 0 6px 20px -8px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff;
+  box-shadow: var(--shadow-xs);
 }
 
 .msg-row.system .msg-bubble {
-  background: rgba(255, 251, 235, 0.9);
-  color: #b45309;
-  border: 1px solid rgba(253, 230, 138, 0.9);
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.35);
   font-size: 13px;
 }
 
@@ -1944,6 +2076,7 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 6px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--app-muted);
 }
 
@@ -1964,29 +2097,76 @@ onMounted(() => {
 }
 
 .chat-input-area {
-  padding: 14px 20px;
-  border-top: 1px solid rgba(203, 213, 225, 0.45);
-  background: rgba(255, 255, 255, 0.68);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  padding: 12px 24px 18px;
+  background: var(--surface-subtle);
 }
 
-.chat-input-area :deep(.el-textarea__inner) {
+.chat-composer {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 10px 12px 10px 14px;
+  border-radius: 18px;
+  background: var(--surface-card-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-ui) var(--ease-out);
+}
+
+.chat-composer:focus-within {
+  border-color: var(--brand-border);
+  box-shadow:
+    0 0 0 3px rgba(var(--brand-rgb), 0.14),
+    var(--shadow-md);
+}
+
+.chat-composer :deep(.el-textarea__inner) {
+  padding: 4px 2px;
   font-size: 14px;
   line-height: 1.6;
   color: var(--text-primary);
-  border-radius: 12px;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  resize: none;
 }
 
 .chat-input-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--divider-soft);
 }
 
 .chat-input-hint {
   font-size: 12px;
-  color: var(--app-muted);
+  color: var(--text-faint);
+}
+
+@media (max-width: 920px) {
+  .conversation-page {
+    height: calc(100vh - 86px);
+  }
+
+  .chat-suggestions {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-group-header:active,
+  .conv-item:active,
+  .tool-badge-btn:active,
+  .inspector-tab:active,
+  .suggestion-card:hover,
+  .suggestion-card:active {
+    transform: none;
+  }
 }
 </style>

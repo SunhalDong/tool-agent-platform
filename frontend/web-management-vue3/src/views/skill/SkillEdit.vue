@@ -264,5 +264,13 @@ watch(
 .left { display: flex; align-items: center; gap: 12px; }
 .left h2 { margin: 0; }
 .actions { display: flex; gap: 8px; }
-.form { background: #fff; padding: 24px; border-radius: 8px; }
+.form {
+  background: var(--surface-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  padding: 24px;
+  border-radius: var(--radius-lg);
+}
 </style>
