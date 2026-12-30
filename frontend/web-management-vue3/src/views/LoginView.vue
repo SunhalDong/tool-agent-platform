@@ -1625,4 +1625,58 @@ async function handleSubmit() {
   -webkit-backdrop-filter: none;
   border-color: rgba(31, 30, 29, 0.1);
 }
+
+/* 「轻盈雾白 · WorkBuddy」登录页：清爽低饱和极简桌面工作台风格 */
+.apple-login-page[data-view-theme='workbuddy'] {
+  background: linear-gradient(180deg, #fafbfc 0%, #f3f5f9 100%);
+}
+
+.apple-login-page[data-view-theme='workbuddy'] .aurora-ribbon,
+.apple-login-page[data-view-theme='workbuddy'] .card-glow-ring {
+  opacity: 0 !important;
+}
+
+.apple-login-page[data-view-theme='workbuddy'] .liquid-card {
+  border-radius: 18px;
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #e6e9ef;
+  box-shadow:
+    0 2px 6px rgba(16, 24, 40, 0.04),
+    0 18px 44px -18px rgba(16, 24, 40, 0.1);
+}
+
+.apple-login-page[data-view-theme='workbuddy'] .ai-orb-core {
+  border-radius: 13px;
+  background: #181b20;
+  box-shadow: 0 6px 16px -4px rgba(16, 24, 40, 0.24);
+}
+
+.apple-login-page[data-view-theme='workbuddy'] .ring-a {
+  opacity: 0.16;
+}
+
+.apple-login-page[data-view-theme='workbuddy'] .apple-submit-btn {
+  border-radius: 11px;
+  background: #4f6ef7;
+  box-shadow: 0 3px 10px -2px rgba(79, 110, 247, 0.28);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .apple-login-page[data-view-theme='workbuddy'] .apple-submit-btn:hover {
+    background: #3f5de5;
+    filter: none;
+    box-shadow: 0 6px 16px -4px rgba(79, 110, 247, 0.34);
+  }
+}
+
+.apple-login-page[data-view-theme='workbuddy'] .capability-dock,
+.apple-login-page[data-view-theme='workbuddy'] .dynamic-island {
+  border-radius: 14px;
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: #e6e9ef;
+}
 </style>

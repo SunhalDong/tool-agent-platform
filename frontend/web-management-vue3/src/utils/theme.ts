@@ -1,13 +1,13 @@
 import { ref } from 'vue'
 
-export type ThemeId = 'jade' | 'ocean' | 'obsidian' | 'ink' | 'claude'
+export type ThemeId = 'workbuddy' | 'ocean' | 'obsidian' | 'ink' | 'claude'
 
 export interface ThemePreset {
   id: ThemeId
   name: string
   tagline: string
   isDark: boolean
-  /** 特色标签（如 暗夜 / 雅致 / 人文） */
+  /** 特色标签（如 清淡 / 暗夜 / 雅致 / Claude） */
   badge?: string
   swatch: [string, string]
   /** 供登录页 Canvas 粒子网络动态读取的 RGB 色板 */
@@ -17,18 +17,19 @@ export interface ThemePreset {
 
 export const THEME_PRESETS: ThemePreset[] = [
   {
-    id: 'jade',
-    name: '翡翠青玉',
-    tagline: '冰青磨砂 · 冷静科研感',
+    id: 'workbuddy',
+    name: '轻盈雾白',
+    tagline: '清淡极简 · WorkBuddy 工作台风',
     isDark: false,
-    swatch: ['#0d9488', '#2dd4bf'],
-    canvasPalette: ['13, 148, 136', '20, 184, 166', '6, 182, 212', '16, 185, 129', '245, 158, 11'],
-    canvasLinkRgb: '13, 148, 136',
+    badge: '清淡',
+    swatch: ['#f2f4f7', '#4f6ef7'],
+    canvasPalette: ['79, 110, 247', '129, 140, 248', '100, 116, 139', '56, 189, 248', '148, 163, 184'],
+    canvasLinkRgb: '148, 163, 184',
   },
   {
     id: 'ocean',
     name: '晴空海洋',
-    tagline: '苹果冰蓝 · 经典通透感',
+    tagline: '苹果冰蓝 · 经典磨砂通透感',
     isDark: false,
     swatch: ['#2563eb', '#38bdf8'],
     canvasPalette: ['37, 99, 235', '59, 130, 246', '56, 189, 248', '99, 102, 241', '14, 165, 233'],
@@ -57,7 +58,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: 'claude',
     name: '克劳德暖笺',
-    tagline: '人文阅读 · 贴边侧栏与衬线对话',
+    tagline: '人文阅读 · 暖白衬线对话',
     isDark: false,
     badge: 'Claude',
     swatch: ['#f0eee6', '#c96442'],
@@ -76,7 +77,7 @@ function readSavedTheme(): ThemeId {
   } catch {
     // 忽略隐私模式存储异常
   }
-  return 'jade'
+  return 'workbuddy'
 }
 
 export const currentTheme = ref<ThemeId>(readSavedTheme())
@@ -86,7 +87,7 @@ export function getThemePreset(id: ThemeId = currentTheme.value): ThemePreset {
 }
 
 export function applyTheme(id: ThemeId) {
-  const safeId: ThemeId = VALID_IDS.has(id) ? id : 'jade'
+  const safeId: ThemeId = VALID_IDS.has(id) ? id : 'workbuddy'
   currentTheme.value = safeId
   const preset = getThemePreset(safeId)
   const root = document.documentElement

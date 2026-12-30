@@ -2403,4 +2403,91 @@ onMounted(() => {
   border-color: rgba(31, 30, 29, 0.1);
   border-radius: 14px;
 }
+
+/* 「轻盈雾白 · WorkBuddy」清淡桌面工作台对话样式 */
+.conversation-page[data-view-theme='workbuddy'] {
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #e6e9ef;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+.conversation-page[data-view-theme='workbuddy'] .conversation-sidebar,
+.conversation-page[data-view-theme='workbuddy'] .conversation-inspector {
+  background: #f8f9fb;
+}
+
+.conversation-page[data-view-theme='workbuddy'] .sidebar-top,
+.conversation-page[data-view-theme='workbuddy'] .sidebar-footer,
+.conversation-page[data-view-theme='workbuddy'] .chat-header,
+.conversation-page[data-view-theme='workbuddy'] .inspector-header {
+  background: #ffffff;
+}
+
+.conversation-page[data-view-theme='workbuddy'] .chat-messages,
+.conversation-page[data-view-theme='workbuddy'] .chat-input-area {
+  background: #ffffff;
+}
+
+.conversation-page[data-view-theme='workbuddy'] .empty-icon.active {
+  background: #181b20;
+  box-shadow: 0 6px 16px -4px rgba(16, 24, 40, 0.22);
+}
+
+.conversation-page[data-view-theme='workbuddy'] .msg-avatar.user {
+  background: #344054;
+  box-shadow: none;
+}
+
+.conversation-page[data-view-theme='workbuddy'] .msg-avatar.assistant {
+  background: #4f6ef7;
+  box-shadow: none;
+}
+
+/* 用户气泡：清淡浅雾蓝底 + 深炭字，长对话清爽不刺眼 */
+.conversation-page[data-view-theme='workbuddy'] .msg-row.user .msg-bubble {
+  background: #eef2ff;
+  color: #181b20;
+  border: 1px solid rgba(79, 110, 247, 0.16);
+  border-radius: 14px 4px 14px 14px;
+  box-shadow: none;
+}
+
+/* AI 气泡：极净微灰描边白卡 */
+.conversation-page[data-view-theme='workbuddy'] .msg-row.assistant .msg-bubble {
+  background: #fafbfc;
+  color: #181b20;
+  border: 1px solid #eaecf0;
+  border-radius: 4px 14px 14px 14px;
+  box-shadow: none;
+}
+
+.conversation-page[data-view-theme='workbuddy'] .chat-composer {
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #dce0e8;
+  box-shadow: 0 2px 10px -2px rgba(16, 24, 40, 0.05);
+}
+
+.conversation-page[data-view-theme='workbuddy'] .chat-composer:focus-within {
+  border-color: rgba(79, 110, 247, 0.55);
+  box-shadow:
+    0 0 0 3px rgba(79, 110, 247, 0.11),
+    0 4px 14px -4px rgba(16, 24, 40, 0.08);
+}
+
+.conversation-page[data-view-theme='workbuddy'] .suggestion-card {
+  background: #f9fafb;
+  border-color: #e6e9ef;
+  border-radius: 11px;
+}
+
+@media (max-width: 1520px) {
+  .conversation-page[data-view-theme='workbuddy'] .conversation-inspector {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
 </style>

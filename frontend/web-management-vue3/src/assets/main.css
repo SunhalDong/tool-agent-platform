@@ -1,72 +1,70 @@
 /* =====================================================================
-   多主题设计体系（默认：翡翠青玉 jade）
-   支持：jade | ocean | obsidian（暗夜玻璃） | ink（宣纸墨韵） | claude（克劳德暖笺）
+   多主题设计体系（默认：轻盈雾白 workbuddy · 仿 WorkBuddy 清淡桌面工作台）
+   支持：workbuddy | ocean | obsidian（暗夜玻璃） | ink（宣纸墨韵） | claude（克劳德暖笺）
    ===================================================================== */
 :root,
-:root[data-theme='jade'] {
+:root[data-theme='workbuddy'] {
   --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
-  --el-color-primary: #0d9488;
-  --el-color-primary-light-3: #2dd4bf;
-  --el-color-primary-light-5: #5eead4;
-  --el-color-primary-light-7: #99f6e4;
-  --el-color-primary-light-8: #ccfbf1;
-  --el-color-primary-light-9: #f0fdfa;
-  --el-color-primary-dark-2: #0f766e;
+  --el-color-primary: #4f6ef7;
+  --el-color-primary-light-3: #7c95fa;
+  --el-color-primary-light-5: #a5b8fc;
+  --el-color-primary-light-7: #cbd5fe;
+  --el-color-primary-light-8: #e0e7ff;
+  --el-color-primary-light-9: #f2f5ff;
+  --el-color-primary-dark-2: #3b58db;
 
-  --brand: #0d9488;
-  --brand-hover: #0f766e;
-  --brand-deep: #115e59;
-  --brand-rgb: 13, 148, 136;
-  --brand-accent-rgb: 20, 184, 166;
-  --brand-soft: rgba(13, 148, 136, 0.1);
-  --brand-border: rgba(20, 184, 166, 0.36);
-  --brand-gradient: linear-gradient(135deg, #0f766e 0%, #0d9488 52%, #10b981 100%);
-  --assistant-gradient: linear-gradient(135deg, #06b6d4 0%, #0d9488 52%, #10b981 100%);
+  --brand: #4f6ef7;
+  --brand-hover: #3f5de5;
+  --brand-deep: #324cc4;
+  --brand-rgb: 79, 110, 247;
+  --brand-accent-rgb: 100, 116, 139;
+  --brand-soft: #eef2ff;
+  --brand-border: rgba(79, 110, 247, 0.24);
+  --brand-gradient: #4f6ef7;
+  --assistant-gradient: linear-gradient(135deg, #5b7cfa 0%, #6f86ff 100%);
 
-  --orb-1: rgba(45, 212, 191, 0.28);
-  --orb-2: rgba(6, 182, 212, 0.22);
-  --orb-3: rgba(16, 185, 129, 0.2);
-  --orb-4: rgba(251, 191, 36, 0.13);
-  --canvas-gradient: linear-gradient(160deg, #f2fbf9 0%, #eaf6f4 52%, #f5faf6 100%);
+  --orb-1: rgba(79, 110, 247, 0.045);
+  --orb-2: rgba(56, 189, 248, 0.04);
+  --orb-3: rgba(148, 163, 184, 0.04);
+  --orb-4: rgba(129, 140, 248, 0.035);
+  --canvas-gradient: #f6f7f9;
   --ring-conic: conic-gradient(
     from 0deg,
-    rgba(45, 212, 191, 0.62),
-    rgba(13, 148, 136, 0.52),
-    rgba(16, 185, 129, 0.56),
-    rgba(251, 191, 36, 0.44),
-    rgba(6, 182, 212, 0.52),
-    rgba(45, 212, 191, 0.62)
+    rgba(79, 110, 247, 0.25),
+    rgba(148, 163, 184, 0.18),
+    rgba(56, 189, 248, 0.22),
+    rgba(79, 110, 247, 0.25)
   );
 
-  --surface-canvas: #f2faf8;
-  --surface-card: rgba(255, 255, 255, 0.74);
-  --surface-card-strong: rgba(255, 255, 255, 0.88);
-  --surface-header: rgba(255, 255, 255, 0.66);
-  --surface-pane: rgba(255, 255, 255, 0.52);
-  --surface-subtle: rgba(244, 251, 249, 0.72);
-  --surface-muted: rgba(217, 242, 237, 0.56);
-  --surface-input: rgba(255, 255, 255, 0.78);
+  --surface-canvas: #f6f7f9;
+  --surface-card: #ffffff;
+  --surface-card-strong: #ffffff;
+  --surface-header: #fbfcfd;
+  --surface-pane: #f8f9fb;
+  --surface-subtle: #f7f8fa;
+  --surface-muted: #eef0f4;
+  --surface-input: #ffffff;
   --surface-input-focus: #ffffff;
-  --surface-dialog: rgba(255, 255, 255, 0.88);
-  --surface-code: rgba(241, 248, 246, 0.9);
+  --surface-dialog: #ffffff;
+  --surface-code: #f5f7fa;
 
-  --glass-blur: blur(18px) saturate(165%);
-  --glass-border: rgba(255, 255, 255, 0.84);
-  --app-border: rgba(203, 213, 225, 0.55);
-  --border-strong: rgba(148, 163, 184, 0.45);
-  --divider-soft: rgba(203, 213, 225, 0.46);
+  --glass-blur: none;
+  --glass-border: #e6e9ef;
+  --app-border: #e5e8ef;
+  --border-strong: #d0d5dd;
+  --divider-soft: #edf0f5;
 
-  --text-primary: #0f172a;
-  --text-body: #334155;
-  --text-secondary: #475569;
-  --app-muted: #64748b;
-  --text-faint: #94a3b8;
+  --text-primary: #181b20;
+  --text-body: #344054;
+  --text-secondary: #475467;
+  --app-muted: #667085;
+  --text-faint: #98a2b3;
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 22px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
 
   /* Emil Kowalski Design Engineering 动效令牌 */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -77,25 +75,23 @@
   --duration-ui: 200ms;
   --duration-modal: 240ms;
 
-  --shadow-xs: 0 2px 6px rgba(var(--brand-rgb), 0.05);
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-sm:
-    0 8px 28px -8px rgba(var(--brand-rgb), 0.1),
-    0 2px 8px -2px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 2px 8px -2px rgba(16, 24, 40, 0.04);
   --shadow-md:
-    0 16px 38px -10px rgba(var(--brand-rgb), 0.18),
-    0 6px 14px -4px rgba(15, 23, 42, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 2px 4px rgba(16, 24, 40, 0.04),
+    0 10px 24px -8px rgba(16, 24, 40, 0.09);
 
-  --el-border-radius-base: 10px;
-  --el-border-color: rgba(203, 213, 225, 0.72);
-  --el-border-color-light: rgba(226, 232, 240, 0.72);
-  --el-border-color-lighter: rgba(241, 245, 249, 0.85);
-  --el-text-color-primary: #0f172a;
-  --el-text-color-regular: #334155;
-  --el-text-color-secondary: #64748b;
-  --el-text-color-placeholder: #94a3b8;
-  --el-fill-color-blank: rgba(255, 255, 255, 0.78);
+  --el-border-radius-base: 8px;
+  --el-border-color: #e4e7ec;
+  --el-border-color-light: #edf0f5;
+  --el-border-color-lighter: #f2f4f7;
+  --el-text-color-primary: #181b20;
+  --el-text-color-regular: #344054;
+  --el-text-color-secondary: #667085;
+  --el-text-color-placeholder: #98a2b3;
+  --el-fill-color-blank: #ffffff;
   --el-bg-color-page: var(--surface-canvas);
 
   color: var(--text-primary);
@@ -107,7 +103,7 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ==================== 主题 2：晴空海洋蓝（ocean） ==================== */
+/* ==================== 主题 2：晴空海洋蓝（ocean · 磨砂玻璃） ==================== */
 :root[data-theme='ocean'] {
   --el-color-primary: #2563eb;
   --el-color-primary-light-3: #60a5fa;
@@ -142,9 +138,38 @@
   );
 
   --surface-canvas: #f2f6fc;
+  --surface-card: rgba(255, 255, 255, 0.74);
+  --surface-card-strong: rgba(255, 255, 255, 0.88);
+  --surface-header: rgba(255, 255, 255, 0.66);
+  --surface-pane: rgba(255, 255, 255, 0.52);
   --surface-subtle: rgba(245, 249, 255, 0.76);
   --surface-muted: rgba(226, 236, 252, 0.56);
+  --surface-input: rgba(255, 255, 255, 0.78);
+  --surface-input-focus: #ffffff;
+  --surface-dialog: rgba(255, 255, 255, 0.88);
   --surface-code: rgba(241, 245, 252, 0.9);
+
+  --glass-blur: blur(18px) saturate(165%);
+  --glass-border: rgba(255, 255, 255, 0.84);
+  --app-border: rgba(203, 213, 225, 0.55);
+  --border-strong: rgba(148, 163, 184, 0.45);
+  --divider-soft: rgba(203, 213, 225, 0.46);
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --el-border-radius-base: 10px;
+
+  --shadow-xs: 0 2px 6px rgba(var(--brand-rgb), 0.05);
+  --shadow-sm:
+    0 8px 28px -8px rgba(var(--brand-rgb), 0.1),
+    0 2px 8px -2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-md:
+    0 16px 38px -10px rgba(var(--brand-rgb), 0.18),
+    0 6px 14px -4px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 /* ==================== 主题 3：曜石暗夜玻璃（obsidian） ==================== */
@@ -192,6 +217,13 @@
   --surface-input-focus: rgba(15, 23, 42, 0.96);
   --surface-dialog: rgba(17, 25, 40, 0.9);
   --surface-code: rgba(15, 23, 42, 0.85);
+
+  --glass-blur: blur(18px) saturate(165%);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --el-border-radius-base: 10px;
 
   --glass-border: rgba(255, 255, 255, 0.12);
   --app-border: rgba(148, 163, 184, 0.18);
@@ -1823,4 +1855,115 @@ html.dark .el-table th.el-table__cell {
 :root[data-theme='claude'] .markdown-body blockquote {
   border-left: 2.5px solid #c96442;
   background: rgba(201, 100, 66, 0.06);
+}
+
+/* =====================================================================
+   「轻盈雾白 · WorkBuddy 清淡工作台」专属极简材质与低饱和桌面质感覆写
+   ===================================================================== */
+:root[data-theme='workbuddy'] body {
+  background: #f6f7f9;
+}
+
+:root[data-theme='workbuddy'] .app-sidebar {
+  background: #fbfcfd;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #e6e9ef;
+  box-shadow: 0 2px 10px -4px rgba(16, 24, 40, 0.05);
+}
+
+:root[data-theme='workbuddy'] .brand-mark {
+  border-radius: 10px;
+  background: #181b20;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.14);
+}
+
+:root[data-theme='workbuddy'] .nav-item {
+  border-radius: 9px;
+  color: #475467;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme='workbuddy'] .nav-item:hover {
+    background: #f2f4f7;
+    border-color: transparent;
+    color: #181b20;
+  }
+}
+
+:root[data-theme='workbuddy'] .nav-item.active {
+  background: #eef2ff;
+  border-color: rgba(79, 110, 247, 0.16);
+  color: #3b58db;
+}
+
+:root[data-theme='workbuddy'] .nav-active-bar {
+  width: 2.5px;
+  background: #4f6ef7;
+}
+
+:root[data-theme='workbuddy'] .sidebar-user-card {
+  background: #f7f8fa;
+  border-color: #eaecf0;
+  box-shadow: none;
+}
+
+:root[data-theme='workbuddy'] .user-avatar {
+  background: #344054;
+  box-shadow: none;
+}
+
+:root[data-theme='workbuddy'] .panel,
+:root[data-theme='workbuddy'] .el-card,
+:root[data-theme='workbuddy'] .kpi-card {
+  background: #ffffff !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #e6e9ef !important;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03) !important;
+}
+
+:root[data-theme='workbuddy'] .pill-tabs {
+  background: #f2f4f7;
+  border-color: #eaecf0;
+}
+
+:root[data-theme='workbuddy'] .pill-tab.active {
+  background: #ffffff;
+  color: #181b20;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+}
+
+:root[data-theme='workbuddy'] .el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+  background: #4f6ef7;
+  border-color: #4f6ef7;
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(79, 110, 247, 0.22);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme='workbuddy'] .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):hover {
+    background: #3f5de5;
+    border-color: #3f5de5;
+    filter: none;
+    box-shadow: 0 3px 10px rgba(79, 110, 247, 0.24);
+  }
+}
+
+:root[data-theme='workbuddy'] .el-dialog,
+:root[data-theme='workbuddy'] .el-drawer {
+  background: #ffffff !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: #e4e7ec;
+}
+
+:root[data-theme='workbuddy'] .markdown-body code {
+  background: #f2f4f7;
+  color: #3b58db;
+}
+
+:root[data-theme='workbuddy'] .markdown-body .md-code-block {
+  border-color: #e6e9ef;
+  background: #f8fafc;
 }
