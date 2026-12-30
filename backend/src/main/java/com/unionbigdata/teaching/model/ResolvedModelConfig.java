@@ -10,6 +10,8 @@ package com.unionbigdata.teaching.model;
  * @param baseUrl            模型 API 根地址
  * @param chatCompletionsUrl Chat Completions 接口完整地址
  * @param apiKey             API Key，仅用于服务端调用，禁止返回前端或写入日志
+ * @param supportsThinking   是否支持 DeepSeek 风格 thinking 参数
+ * @param frequencyPenalty   可选的 frequency_penalty 参数
  */
 public record ResolvedModelConfig(
         String providerCode,
@@ -18,7 +20,9 @@ public record ResolvedModelConfig(
         String modelName,
         String baseUrl,
         String chatCompletionsUrl,
-        String apiKey) {
+        String apiKey,
+        boolean supportsThinking,
+        Double frequencyPenalty) {
 
     @Override
     public String toString() {

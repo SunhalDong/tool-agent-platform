@@ -255,15 +255,16 @@ public class ConversationServiceImpl implements IConversationService {
         String baseUrl;
         String apiKey;
         String modelName;
+        ResolvedModelConfig resolvedModel = null;
         String provider = agent.getModelProvider() != null ? agent.getModelProvider().trim() : "";
-        if ("deepseek".equalsIgnoreCase(provider)) {
+        if (modelCatalogService.isKnownProvider(provider)) {
             String targetModel = (agent.getModelName() != null && !agent.getModelName().isBlank())
                     ? agent.getModelName().trim()
-                    : modelCatalogService.defaultModelId("deepseek");
-            ResolvedModelConfig resolved = modelCatalogService.resolveForCall("deepseek", targetModel);
-            baseUrl = resolved.baseUrl();
-            apiKey = resolved.apiKey();
-            modelName = resolved.modelId();
+                    : modelCatalogService.defaultModelId(provider);
+            resolvedModel = modelCatalogService.resolveForCall(provider, targetModel);
+            baseUrl = resolvedModel.baseUrl();
+            apiKey = resolvedModel.apiKey();
+            modelName = resolvedModel.modelId();
         } else {
             baseUrl = readEnvOrProp("MODEL_BASE_URL");
             apiKey = readEnvOrProp("MODEL_API_KEY");
@@ -312,7 +313,7 @@ public class ConversationServiceImpl implements IConversationService {
 
             List<Message> promptMessages = buildPromptMessages(
                     conversationId, agent, activeSkills, !activeMcpTools.isEmpty(), userSeq);
-            OpenAiChatOptions options = buildChatOptions(agent, modelName, toolCallbacks);
+            OpenAiChatOptions options = buildChatOptions(agent, modelName, toolCallbacks, resolvedModel);
             String normalizedBaseUrl = baseUrl.replaceAll("/+$", "");
             OpenAiApi.Builder apiBuilder = OpenAiApi.builder()
                     .baseUrl(normalizedBaseUrl)
@@ -1031,9 +1032,10 @@ public class ConversationServiceImpl implements IConversationService {
         }
     }
 
-    private OpenAiChatOptions buildChatOptions(AgentEntity agent, String modelName, List<ToolCallback> toolCallbacks) {
-        boolean deepThinking = Integer.valueOf(1).equals(agent.getDeepThinking());
-        boolean isDeepSeek = "deepseek".equalsIgnoreCase(agent.getModelProvider());
+    private OpenAiChatOptions buildChatOptions(AgentEntity agent, String modelName, List<ToolCallback> toolCallbacks,
+                                               ResolvedModelConfig resolvedModel) {
+        boolean supportsThinking = resolvedModel != null && resolvedModel.supportsThinking();
+        boolean deepThinking = supportsThinking && Integer.valueOf(1).equals(agent.getDeepThinking());
 
         OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder()
                 .model(modelName)
@@ -1050,10 +1052,12 @@ public class ConversationServiceImpl implements IConversationService {
             int effectiveMaxTokens = deepThinking ? Math.max(maxTokens, 4096) : maxTokens;
             builder.maxTokens(effectiveMaxTokens);
         }
-        if (isDeepSeek) {
+        if (supportsThinking) {
             builder.extraBody(Map.of("thinking", Map.of("type", deepThinking ? "enabled" : "disabled")));
+        }
+        if (resolvedModel != null && resolvedModel.frequencyPenalty() != null) {
             // 温和的频率惩罚可有效抑制长上下文下“重复同一句话”的退化死循环
-            builder.frequencyPenalty(0.3);
+            builder.frequencyPenalty(resolvedModel.frequencyPenalty());
         }
         if (toolCallbacks != null && !toolCallbacks.isEmpty()) {
             builder.toolCallbacks(toolCallbacks);

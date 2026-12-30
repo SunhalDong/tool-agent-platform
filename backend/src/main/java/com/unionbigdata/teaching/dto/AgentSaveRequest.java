@@ -39,7 +39,7 @@ public class AgentSaveRequest {
     private String modelProvider;
 
     @Size(max = 100)
-    @Schema(description = "模型 ID，当前 DeepSeek 支持 deepseek-flash（v4.1 flash）；不传使用默认模型")
+    @Schema(description = "模型 ID，必须属于所选厂商的可用模型；不传使用该厂商默认模型")
     private String modelName;
 
     @DecimalMin(value = "0.00", message = "temperature 不能小于 0")
