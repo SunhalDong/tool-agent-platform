@@ -314,7 +314,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
                         if (target.getParent() != null) {
                             Files.createDirectories(target.getParent());
                         }
-                        totalBytes = copyWithLimit(zis, target, maxUncompressedBytes - totalBytes);
+                        totalBytes += copyWithLimit(zis, target, maxUncompressedBytes - totalBytes);
                     }
                     zis.closeEntry();
                 }
@@ -434,7 +434,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, SkillEntity> impl
         return result;
     }
 
-    /** 流式拷贝单条解压条目，累计不超过 maxBytes，返回本次写入字节数。 */
+    /** 流式拷贝单条解压条目，单条不超过 maxBytes，返回本次写入字节数。 */
     private long copyWithLimit(InputStream in, Path target, long maxBytes) throws IOException {
         if (maxBytes <= 0) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "解压后的 Skill 包过大，最多支持 500MB");
