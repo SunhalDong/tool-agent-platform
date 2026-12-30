@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
           <span class="option-meta">
             <span class="option-name">
               {{ preset.name }}
-              <span v-if="preset.isDark" class="dark-badge">暗夜</span>
+              <span v-if="preset.badge" class="dark-badge">{{ preset.badge }}</span>
             </span>
             <span class="option-tagline">{{ preset.tagline }}</span>
           </span>
@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
   position: absolute;
   width: 248px;
   padding: 10px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface-dialog);
   backdrop-filter: blur(24px) saturate(185%);
   -webkit-backdrop-filter: blur(24px) saturate(185%);
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.35),
     0 2px 6px rgba(0, 0, 0, 0.14);

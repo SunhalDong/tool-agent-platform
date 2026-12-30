@@ -1,9 +1,11 @@
 /* =====================================================================
-   多主题柔和磨砂玻璃设计体系（默认：翡翠青玉 jade）
-   支持：jade | amber | ocean | rose | obsidian（暗夜玻璃）
+   多主题设计体系（默认：翡翠青玉 jade）
+   支持：jade | ocean | obsidian（暗夜玻璃） | ink（宣纸墨韵） | claude（克劳德暖笺）
    ===================================================================== */
 :root,
 :root[data-theme='jade'] {
+  --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
   --el-color-primary: #0d9488;
   --el-color-primary-light-3: #2dd4bf;
   --el-color-primary-light-5: #5eead4;
@@ -98,54 +100,14 @@
 
   color: var(--text-primary);
   background: var(--surface-canvas);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ==================== 主题 2：暖陶琥珀日落（amber） ==================== */
-:root[data-theme='amber'] {
-  --el-color-primary: #d96b27;
-  --el-color-primary-light-3: #f59e0b;
-  --el-color-primary-light-5: #fbbf24;
-  --el-color-primary-light-7: #fde68a;
-  --el-color-primary-light-8: #fef3c7;
-  --el-color-primary-light-9: #fffbeb;
-  --el-color-primary-dark-2: #b45309;
-
-  --brand: #d96b27;
-  --brand-hover: #c2410c;
-  --brand-deep: #9a3412;
-  --brand-rgb: 217, 107, 39;
-  --brand-accent-rgb: 245, 158, 11;
-  --brand-soft: rgba(217, 107, 39, 0.1);
-  --brand-border: rgba(245, 158, 11, 0.38);
-  --brand-gradient: linear-gradient(135deg, #c2410c 0%, #d96b27 52%, #f59e0b 100%);
-  --assistant-gradient: linear-gradient(135deg, #ea580c 0%, #f59e0b 55%, #fb7185 100%);
-
-  --orb-1: rgba(251, 146, 60, 0.28);
-  --orb-2: rgba(245, 158, 11, 0.22);
-  --orb-3: rgba(244, 114, 182, 0.16);
-  --orb-4: rgba(253, 186, 116, 0.22);
-  --canvas-gradient: linear-gradient(160deg, #fdfaf5 0%, #faf3e8 52%, #fdf6f0 100%);
-  --ring-conic: conic-gradient(
-    from 0deg,
-    rgba(251, 146, 60, 0.65),
-    rgba(217, 107, 39, 0.55),
-    rgba(245, 158, 11, 0.6),
-    rgba(244, 114, 182, 0.45),
-    rgba(251, 146, 60, 0.65)
-  );
-
-  --surface-canvas: #fdf9f3;
-  --surface-subtle: rgba(253, 248, 241, 0.78);
-  --surface-muted: rgba(251, 232, 211, 0.54);
-  --surface-code: rgba(252, 246, 238, 0.92);
-}
-
-/* ==================== 主题 3：晴空海洋蓝（ocean） ==================== */
+/* ==================== 主题 2：晴空海洋蓝（ocean） ==================== */
 :root[data-theme='ocean'] {
   --el-color-primary: #2563eb;
   --el-color-primary-light-3: #60a5fa;
@@ -185,47 +147,7 @@
   --surface-code: rgba(241, 245, 252, 0.9);
 }
 
-/* ==================== 主题 4：玫瑰绯红流光（rose） ==================== */
-:root[data-theme='rose'] {
-  --el-color-primary: #e11d48;
-  --el-color-primary-light-3: #fb7185;
-  --el-color-primary-light-5: #fda4af;
-  --el-color-primary-light-7: #fecdd3;
-  --el-color-primary-light-8: #ffe4e6;
-  --el-color-primary-light-9: #fff1f2;
-  --el-color-primary-dark-2: #be123c;
-
-  --brand: #e11d48;
-  --brand-hover: #be123c;
-  --brand-deep: #9f1239;
-  --brand-rgb: 225, 29, 72;
-  --brand-accent-rgb: 244, 63, 94;
-  --brand-soft: rgba(225, 29, 72, 0.09);
-  --brand-border: rgba(244, 63, 94, 0.34);
-  --brand-gradient: linear-gradient(135deg, #be123c 0%, #e11d48 52%, #fb7185 100%);
-  --assistant-gradient: linear-gradient(135deg, #e11d48 0%, #f43f5e 52%, #f59e0b 100%);
-
-  --orb-1: rgba(251, 113, 133, 0.26);
-  --orb-2: rgba(244, 114, 182, 0.22);
-  --orb-3: rgba(251, 191, 36, 0.16);
-  --orb-4: rgba(192, 132, 252, 0.16);
-  --canvas-gradient: linear-gradient(160deg, #fff7f9 0%, #fdf0f4 52%, #faf4ff 100%);
-  --ring-conic: conic-gradient(
-    from 0deg,
-    rgba(251, 113, 133, 0.62),
-    rgba(225, 29, 72, 0.52),
-    rgba(245, 158, 11, 0.48),
-    rgba(192, 132, 252, 0.5),
-    rgba(251, 113, 133, 0.62)
-  );
-
-  --surface-canvas: #fdf6f8;
-  --surface-subtle: rgba(255, 245, 247, 0.78);
-  --surface-muted: rgba(253, 224, 232, 0.52);
-  --surface-code: rgba(254, 244, 246, 0.92);
-}
-
-/* ==================== 主题 5：曜石暗夜玻璃（obsidian） ==================== */
+/* ==================== 主题 3：曜石暗夜玻璃（obsidian） ==================== */
 :root[data-theme='obsidian'] {
   --el-color-primary: #14b8a6;
   --el-color-primary-light-3: #2dd4bf;
@@ -304,6 +226,191 @@
   --el-bg-color-page: #090e1a;
 }
 
+/* ==================== 主题 6：宣纸墨韵 · 雅致书卷排版（ink） ====================
+   超越换色：衬线标题排版 + 宣纸细纹触感 + 建筑感锐利圆角 + 朱砂印章徽标 + 活版压印细线
+   ============================================================================= */
+:root[data-theme='ink'] {
+  --font-display: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', 'SimSun', Georgia, 'Times New Roman', serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Inter', 'Microsoft YaHei', sans-serif;
+
+  --el-color-primary: #b93a2b;
+  --el-color-primary-light-3: #cf5b4d;
+  --el-color-primary-light-5: #df857a;
+  --el-color-primary-light-7: #edb6af;
+  --el-color-primary-light-8: #f5d2cd;
+  --el-color-primary-light-9: #fbf0ee;
+  --el-color-primary-dark-2: #932c20;
+
+  --brand: #b93a2b;
+  --brand-hover: #992e22;
+  --brand-deep: #7f2419;
+  --brand-rgb: 185, 58, 43;
+  --brand-accent-rgb: 63, 98, 84;
+  --brand-soft: rgba(185, 58, 43, 0.08);
+  --brand-border: rgba(185, 58, 43, 0.34);
+  --brand-gradient: linear-gradient(180deg, #292524 0%, #1c1917 100%);
+  --assistant-gradient: linear-gradient(145deg, #3f6254 0%, #2c4a3e 100%);
+
+  --orb-1: rgba(161, 136, 102, 0.1);
+  --orb-2: rgba(185, 58, 43, 0.06);
+  --orb-3: rgba(63, 98, 84, 0.07);
+  --orb-4: rgba(120, 113, 108, 0.06);
+  --canvas-gradient: linear-gradient(180deg, #f7f3eb 0%, #f2ede2 100%);
+  --ring-conic: conic-gradient(
+    from 0deg,
+    rgba(28, 25, 23, 0.28),
+    rgba(185, 58, 43, 0.34),
+    rgba(161, 136, 102, 0.24),
+    rgba(63, 98, 84, 0.26),
+    rgba(28, 25, 23, 0.28)
+  );
+
+  --surface-canvas: #f5f1e8;
+  --surface-card: #fcfaf4;
+  --surface-card-strong: #fffdf8;
+  --surface-header: rgba(250, 246, 238, 0.94);
+  --surface-pane: #f8f4ec;
+  --surface-subtle: #f3eee3;
+  --surface-muted: #ebe4d6;
+  --surface-input: #fffdf9;
+  --surface-input-focus: #ffffff;
+  --surface-dialog: #fcfaf4;
+  --surface-code: #f2ece0;
+
+  --glass-blur: none;
+  --glass-border: rgba(36, 33, 29, 0.14);
+  --app-border: rgba(36, 33, 29, 0.15);
+  --border-strong: rgba(36, 33, 29, 0.28);
+  --divider-soft: rgba(36, 33, 29, 0.1);
+
+  --text-primary: #1c1917;
+  --text-body: #3b3632;
+  --text-secondary: #57514b;
+  --app-muted: #78716a;
+  --text-faint: #a39b91;
+
+  /* 建筑书卷几何：收紧圆角，塑造精装印物秩序感 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --el-border-radius-base: 6px;
+  --duration-press: 140ms;
+
+  /* 活版压印轻阴影：取代霓虹弥散阴影 */
+  --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.05);
+  --shadow-sm:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 4px 14px -4px rgba(28, 25, 23, 0.08),
+    0 1px 2px rgba(28, 25, 23, 0.05);
+  --shadow-md:
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 12px 28px -8px rgba(28, 25, 23, 0.14),
+    0 2px 5px rgba(28, 25, 23, 0.06);
+
+  --el-border-color: rgba(36, 33, 29, 0.18);
+  --el-border-color-light: rgba(36, 33, 29, 0.12);
+  --el-border-color-lighter: rgba(36, 33, 29, 0.08);
+  --el-text-color-primary: #1c1917;
+  --el-text-color-regular: #3b3632;
+  --el-text-color-secondary: #78716a;
+  --el-text-color-placeholder: #a39b91;
+  --el-fill-color-blank: #fffdf9;
+  --el-bg-color: #fcfaf4;
+  --el-bg-color-overlay: #fffdf8;
+  --el-bg-color-page: #f5f1e8;
+}
+
+/* ==================== 主题 5：克劳德暖笺 · Claude Desktop 人文工作台（claude） ====================
+   超越换色：全高贴边暖石侧栏 + 无框衬线流式正文 + 暖灰胶囊用户消息 + 纯净哑光留白卡片 + 陶土点睛
+   ============================================================================================ */
+:root[data-theme='claude'] {
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+
+  --el-color-primary: #c96442;
+  --el-color-primary-light-3: #d97757;
+  --el-color-primary-light-5: #e59b82;
+  --el-color-primary-light-7: #f0bfb0;
+  --el-color-primary-light-8: #f6d5cb;
+  --el-color-primary-light-9: #fbf0ec;
+  --el-color-primary-dark-2: #ae5234;
+
+  --brand: #c96442;
+  --brand-hover: #b85838;
+  --brand-deep: #9c472b;
+  --brand-rgb: 201, 100, 66;
+  --brand-accent-rgb: 168, 138, 112;
+  --brand-soft: rgba(201, 100, 66, 0.09);
+  --brand-border: rgba(201, 100, 66, 0.28);
+  --brand-gradient: #c96442;
+  --assistant-gradient: #d97757;
+
+  --orb-1: rgba(201, 100, 66, 0.05);
+  --orb-2: rgba(168, 138, 112, 0.05);
+  --orb-3: rgba(122, 114, 104, 0.04);
+  --orb-4: rgba(217, 119, 87, 0.04);
+  --canvas-gradient: #f6f5f0;
+  --ring-conic: conic-gradient(
+    from 0deg,
+    rgba(201, 100, 66, 0.3),
+    rgba(168, 138, 112, 0.24),
+    rgba(217, 119, 87, 0.28),
+    rgba(201, 100, 66, 0.3)
+  );
+
+  --surface-canvas: #f6f5f0;
+  --surface-card: #ffffff;
+  --surface-card-strong: #ffffff;
+  --surface-header: #f0eee6;
+  --surface-pane: #f0eee6;
+  --surface-subtle: #faf9f5;
+  --surface-muted: #eae8df;
+  --surface-input: #ffffff;
+  --surface-input-focus: #ffffff;
+  --surface-dialog: #faf9f5;
+  --surface-code: #f0eee6;
+
+  --glass-blur: none;
+  --glass-border: rgba(31, 30, 29, 0.09);
+  --app-border: rgba(31, 30, 29, 0.11);
+  --border-strong: rgba(31, 30, 29, 0.22);
+  --divider-soft: rgba(31, 30, 29, 0.08);
+
+  --text-primary: #1f1e1d;
+  --text-body: #3d3929;
+  --text-secondary: #5f5b54;
+  --app-muted: #73706a;
+  --text-faint: #9a968e;
+
+  /* 温润人文圆角：比墨韵柔和，比霓虹玻璃克制 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --el-border-radius-base: 10px;
+
+  --shadow-xs: 0 1px 2px rgba(31, 30, 29, 0.04);
+  --shadow-sm:
+    0 1px 2px rgba(31, 30, 29, 0.04),
+    0 4px 14px -4px rgba(31, 30, 29, 0.05);
+  --shadow-md:
+    0 2px 4px rgba(31, 30, 29, 0.05),
+    0 12px 30px -10px rgba(31, 30, 29, 0.1);
+
+  --el-border-color: rgba(31, 30, 29, 0.13);
+  --el-border-color-light: rgba(31, 30, 29, 0.09);
+  --el-border-color-lighter: rgba(31, 30, 29, 0.06);
+  --el-text-color-primary: #1f1e1d;
+  --el-text-color-regular: #3d3929;
+  --el-text-color-secondary: #73706a;
+  --el-text-color-placeholder: #9a968e;
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-overlay: #faf9f5;
+  --el-bg-color-page: #f6f5f0;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -364,14 +471,14 @@ textarea {
 
 /* ==================== 左侧悬浮磨砂导航轨 + 开放式工作台布局 ==================== */
 .app-shell {
-  --sidebar-width: 238px;
+  --sidebar-width: 218px;
   min-height: 100vh;
   display: flex;
   align-items: stretch;
 }
 
 .app-shell.is-collapsed {
-  --sidebar-width: 76px;
+  --sidebar-width: 72px;
 }
 
 .app-sidebar {
@@ -446,6 +553,7 @@ textarea {
 }
 
 .brand-text {
+  font-family: var(--font-display);
   font-size: 15px;
   font-weight: 700;
   color: var(--text-primary);
@@ -827,6 +935,7 @@ textarea {
 }
 
 .kpi-value {
+  font-family: var(--font-display);
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -927,6 +1036,7 @@ textarea {
 
 .page-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 24px;
   font-weight: 700;
   color: var(--text-primary);
@@ -1360,4 +1470,357 @@ html.dark .el-table th.el-table__cell {
   .dialog-fade-leave-to .el-dialog {
     transform: none;
   }
+}
+
+/* =====================================================================
+   「宣纸墨韵 · Washi Editorial」专属材质、衬线排版与精装印物细节覆写
+   ===================================================================== */
+:root[data-theme='ink'] body {
+  background-color: #f5f1e8;
+  background-image:
+    radial-gradient(rgba(28, 25, 23, 0.045) 0.75px, transparent 0.75px),
+    linear-gradient(90deg, rgba(161, 136, 102, 0.03) 1px, transparent 1px),
+    radial-gradient(circle at 14% 12%, rgba(161, 136, 102, 0.12), transparent 46%),
+    radial-gradient(circle at 88% 86%, rgba(63, 98, 84, 0.08), transparent 48%),
+    linear-gradient(180deg, #f7f3eb 0%, #f1ece0 100%);
+  background-size: 16px 16px, 48px 48px, 100% 100%, 100% 100%, 100% 100%;
+  background-attachment: fixed;
+}
+
+/* 衬线书卷标题：精装刊物呼吸感 */
+:root[data-theme='ink'] h1,
+:root[data-theme='ink'] h2,
+:root[data-theme='ink'] .page-title,
+:root[data-theme='ink'] .brand-text,
+:root[data-theme='ink'] .kpi-value,
+:root[data-theme='ink'] .el-dialog__title {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+:root[data-theme='ink'] .page-title {
+  font-size: 26px;
+}
+
+/* 朱砂方印徽标：取代玻璃渐变圆角块 */
+:root[data-theme='ink'] .brand-mark {
+  border-radius: 5px;
+  background: #b93a2b;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow:
+    inset 0 0 0 2px rgba(252, 250, 244, 0.48),
+    0 2px 6px rgba(185, 58, 43, 0.25);
+}
+
+/* 侧边栏：温润宣纸装帧书脊质感 */
+:root[data-theme='ink'] .app-sidebar {
+  border-radius: var(--radius-xl);
+  background: #faf6ed;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(36, 33, 29, 0.14);
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.7),
+    4px 0 24px -12px rgba(28, 25, 23, 0.12);
+}
+
+:root[data-theme='ink'] .nav-item {
+  border-radius: var(--radius-md);
+}
+
+:root[data-theme='ink'] .nav-item.active {
+  background: #fffdf8;
+  border-color: rgba(36, 33, 29, 0.14);
+  color: #1c1917;
+  box-shadow: 0 2px 6px rgba(28, 25, 23, 0.06);
+}
+
+:root[data-theme='ink'] .nav-item.active .nav-icon {
+  color: #b93a2b;
+}
+
+:root[data-theme='ink'] .nav-active-bar {
+  width: 2.5px;
+  border-radius: 2px;
+  background: #b93a2b;
+}
+
+:root[data-theme='ink'] .user-avatar {
+  border-radius: 5px;
+  background: #292524;
+  font-family: var(--font-display);
+  box-shadow: none;
+}
+
+/* 活版压印 KPI 指标条：顶部墨线眉边 */
+:root[data-theme='ink'] .kpi-card {
+  border-radius: var(--radius-md);
+  border-top: 2px solid rgba(28, 25, 23, 0.22);
+  background: #fcfaf4;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme='ink'] .kpi-card:nth-child(2) {
+  border-top-color: #b93a2b;
+}
+
+:root[data-theme='ink'] .kpi-value {
+  font-size: 26px;
+}
+
+/* 面板与卡片：哑光纸质 + 精准墨线 */
+:root[data-theme='ink'] .panel,
+:root[data-theme='ink'] .el-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: var(--radius-lg) !important;
+  border: 1px solid rgba(36, 33, 29, 0.13) !important;
+  background: #fcfaf4 !important;
+}
+
+/* 分段胶囊切换：书签纸格感 */
+:root[data-theme='ink'] .pill-tabs {
+  border-radius: var(--radius-md);
+  background: #eee8db;
+  border-color: rgba(36, 33, 29, 0.12);
+}
+
+:root[data-theme='ink'] .pill-tab {
+  border-radius: 4px;
+}
+
+:root[data-theme='ink'] .pill-tab.active {
+  background: #fffdf9;
+  color: #1c1917;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.1);
+}
+
+/* 主按钮：沉稳松烟墨底 + 朱砂聚焦态 */
+:root[data-theme='ink'] .el-button {
+  border-radius: var(--radius-md);
+}
+
+:root[data-theme='ink'] .el-button.is-round {
+  border-radius: 999px;
+}
+
+:root[data-theme='ink'] .el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+  background: #1c1917;
+  border-color: #1c1917;
+  color: #fcfaf4;
+  box-shadow: 0 2px 6px rgba(28, 25, 23, 0.16);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme='ink'] .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):hover {
+    background: #b93a2b;
+    border-color: #b93a2b;
+    filter: none;
+    box-shadow: 0 4px 12px rgba(185, 58, 43, 0.24);
+  }
+}
+
+:root[data-theme='ink'] .el-input__wrapper,
+:root[data-theme='ink'] .el-select__wrapper,
+:root[data-theme='ink'] .el-textarea__inner {
+  border-radius: var(--radius-md) !important;
+}
+
+:root[data-theme='ink'] .el-dialog {
+  border-radius: var(--radius-xl) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(36, 33, 29, 0.18);
+  box-shadow: 0 24px 60px -16px rgba(28, 25, 23, 0.24) !important;
+}
+
+:root[data-theme='ink'] .el-tag {
+  border-radius: 4px;
+}
+
+/* 书卷 Markdown 排版：更舒适的段间距与朱砂引用竖线 */
+:root[data-theme='ink'] .markdown-body h1,
+:root[data-theme='ink'] .markdown-body h2,
+:root[data-theme='ink'] .markdown-body h3 {
+  font-family: var(--font-display);
+}
+
+:root[data-theme='ink'] .markdown-body blockquote {
+  border-left: 2.5px solid #b93a2b;
+  background: rgba(185, 58, 43, 0.05);
+  border-radius: 0 4px 4px 0;
+}
+
+:root[data-theme='ink'] .markdown-body code {
+  border-radius: 3px;
+  background: rgba(28, 25, 23, 0.06);
+  color: #8c281c;
+}
+
+/* =====================================================================
+   「克劳德暖笺 · Claude Desktop」专属布局、贴边侧栏、哑光材质与人文衬线覆写
+   ===================================================================== */
+:root[data-theme='claude'] body {
+  background: #f6f5f0;
+}
+
+/* 与其他主题保持一致的悬浮侧边栏几何，避免切换主题时页面跳动，同时保留 Claude 暖石灰哑光材质 */
+:root[data-theme='claude'] .app-sidebar {
+  background: #f0eee6;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(31, 30, 29, 0.1);
+  box-shadow: 0 2px 12px -4px rgba(31, 30, 29, 0.06);
+}
+
+:root[data-theme='claude'] .brand-mark {
+  border-radius: 10px;
+  background: #c96442;
+  font-family: var(--font-display);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+:root[data-theme='claude'] .brand-text,
+:root[data-theme='claude'] .page-title,
+:root[data-theme='claude'] .kpi-value,
+:root[data-theme='claude'] .el-dialog__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+:root[data-theme='claude'] .page-title {
+  font-size: 27px;
+}
+
+:root[data-theme='claude'] .nav-item {
+  border-radius: 10px;
+  color: #4d4a44;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme='claude'] .nav-item:hover {
+    background: rgba(31, 30, 29, 0.05);
+    border-color: transparent;
+    color: #1f1e1d;
+  }
+}
+
+:root[data-theme='claude'] .nav-item.active {
+  background: rgba(31, 30, 29, 0.075);
+  border-color: transparent;
+  color: #1f1e1d;
+  font-weight: 600;
+}
+
+:root[data-theme='claude'] .nav-item.active .nav-icon {
+  color: #c96442;
+}
+
+:root[data-theme='claude'] .nav-active-bar {
+  display: none;
+}
+
+:root[data-theme='claude'] .sidebar-user-card {
+  background: rgba(255, 255, 255, 0.65);
+  border-color: rgba(31, 30, 29, 0.08);
+  box-shadow: none;
+}
+
+:root[data-theme='claude'] .user-avatar {
+  background: #2f2d2a;
+  box-shadow: none;
+}
+
+/* 哑光纯净暖白卡片：去玻璃模糊、留白轻盈 */
+:root[data-theme='claude'] .panel,
+:root[data-theme='claude'] .el-card,
+:root[data-theme='claude'] .kpi-card {
+  background: #ffffff !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(31, 30, 29, 0.085) !important;
+  box-shadow: var(--shadow-xs) !important;
+}
+
+:root[data-theme='claude'] .kpi-card {
+  padding: 16px 18px;
+}
+
+:root[data-theme='claude'] .kpi-value {
+  font-size: 27px;
+}
+
+/* 克制的哑光陶土主按钮（无高光塑料感） */
+:root[data-theme='claude'] .el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+  background: #c96442;
+  border-color: #c96442;
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(201, 100, 66, 0.24);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme='claude'] .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):hover {
+    background: #b85838;
+    border-color: #b85838;
+    filter: none;
+    box-shadow: 0 3px 10px rgba(201, 100, 66, 0.26);
+  }
+}
+
+:root[data-theme='claude'] .pill-tabs {
+  background: #eae8df;
+  border-color: transparent;
+}
+
+:root[data-theme='claude'] .pill-tab.active {
+  background: #ffffff;
+  color: #1f1e1d;
+  box-shadow: 0 1px 3px rgba(31, 30, 29, 0.08);
+}
+
+:root[data-theme='claude'] .el-dialog,
+:root[data-theme='claude'] .el-drawer {
+  background: #faf9f5 !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: rgba(31, 30, 29, 0.12);
+}
+
+/* Claude 标志性 Markdown 文学衬线阅读排版 */
+:root[data-theme='claude'] .markdown-body {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.78;
+  color: #1f1e1d;
+}
+
+:root[data-theme='claude'] .markdown-body h1,
+:root[data-theme='claude'] .markdown-body h2,
+:root[data-theme='claude'] .markdown-body h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+:root[data-theme='claude'] .markdown-body code {
+  font-family: ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace;
+  font-size: 13px;
+  background: #eceae2;
+  color: #9c472b;
+}
+
+:root[data-theme='claude'] .markdown-body .md-code-block {
+  font-family: var(--font-body);
+  border-radius: 12px;
+  border-color: rgba(31, 30, 29, 0.1);
+  background: #f3f1e9;
+}
+
+:root[data-theme='claude'] .markdown-body blockquote {
+  border-left: 2.5px solid #c96442;
+  background: rgba(201, 100, 66, 0.06);
 }

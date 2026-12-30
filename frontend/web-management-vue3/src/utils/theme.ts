@@ -1,12 +1,14 @@
 import { ref } from 'vue'
 
-export type ThemeId = 'jade' | 'amber' | 'ocean' | 'rose' | 'obsidian'
+export type ThemeId = 'jade' | 'ocean' | 'obsidian' | 'ink' | 'claude'
 
 export interface ThemePreset {
   id: ThemeId
   name: string
   tagline: string
   isDark: boolean
+  /** 特色标签（如 暗夜 / 雅致 / 人文） */
+  badge?: string
   swatch: [string, string]
   /** 供登录页 Canvas 粒子网络动态读取的 RGB 色板 */
   canvasPalette: string[]
@@ -24,40 +26,43 @@ export const THEME_PRESETS: ThemePreset[] = [
     canvasLinkRgb: '13, 148, 136',
   },
   {
-    id: 'amber',
-    name: '暖陶琥珀',
-    tagline: '象牙暖金 · 温润人文风',
-    isDark: false,
-    swatch: ['#d96b27', '#f59e0b'],
-    canvasPalette: ['217, 107, 39', '245, 158, 11', '234, 88, 12', '251, 146, 60', '244, 114, 182'],
-    canvasLinkRgb: '217, 107, 39',
-  },
-  {
     id: 'ocean',
     name: '晴空海洋',
     tagline: '苹果冰蓝 · 经典通透感',
     isDark: false,
     swatch: ['#2563eb', '#38bdf8'],
-    canvasPalette: ['37, 99, 235', '59, 130, 246', '56, 189, 248', '99, 102, 241', '244, 114, 182'],
+    canvasPalette: ['37, 99, 235', '59, 130, 246', '56, 189, 248', '99, 102, 241', '14, 165, 233'],
     canvasLinkRgb: '37, 99, 235',
-  },
-  {
-    id: 'rose',
-    name: '玫瑰流光',
-    tagline: '珠光绯红 · 灵动高级感',
-    isDark: false,
-    swatch: ['#e11d48', '#fb7185'],
-    canvasPalette: ['225, 29, 72', '244, 63, 94', '251, 113, 133', '245, 158, 11', '192, 132, 252'],
-    canvasLinkRgb: '225, 29, 72',
   },
   {
     id: 'obsidian',
     name: '曜石暗夜',
     tagline: '深邃极客 · 暗黑玻璃风',
     isDark: true,
+    badge: '暗夜',
     swatch: ['#0f172a', '#2dd4bf'],
     canvasPalette: ['45, 212, 191', '56, 189, 248', '52, 211, 153', '129, 140, 248', '251, 191, 36'],
     canvasLinkRgb: '45, 212, 191',
+  },
+  {
+    id: 'ink',
+    name: '宣纸墨韵',
+    tagline: '衬线书卷 · 纸感朱砂印',
+    isDark: false,
+    badge: '雅致',
+    swatch: ['#1c1917', '#b93a2b'],
+    canvasPalette: ['28, 25, 23', '87, 83, 78', '185, 58, 43', '63, 98, 84', '161, 136, 102'],
+    canvasLinkRgb: '68, 64, 60',
+  },
+  {
+    id: 'claude',
+    name: '克劳德暖笺',
+    tagline: '人文阅读 · 贴边侧栏与衬线对话',
+    isDark: false,
+    badge: 'Claude',
+    swatch: ['#f0eee6', '#c96442'],
+    canvasPalette: ['201, 100, 66', '168, 138, 112', '122, 114, 104', '217, 119, 87', '92, 87, 82'],
+    canvasLinkRgb: '168, 138, 112',
   },
 ]
 

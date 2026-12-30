@@ -441,6 +441,7 @@ async function handleSubmit() {
 <template>
   <div
     class="apple-login-page"
+    :data-view-theme="currentTheme"
     @mousemove="handlePageMouseMove"
     @mouseleave="handlePageMouseLeave"
   >
@@ -1485,5 +1486,143 @@ async function handleSubmit() {
   .dock-tooltip.visible {
     transform: translate(-50%, 0);
   }
+}
+
+/* 「宣纸墨韵」登录页专属水墨书笺视觉：克制无霓虹，朱砂印章 + 双线宣纸信笺 */
+.apple-login-page[data-view-theme='ink'] {
+  background-color: #f5f1e8;
+  background-image:
+    radial-gradient(rgba(28, 25, 23, 0.05) 0.75px, transparent 0.75px),
+    linear-gradient(180deg, #f8f4ec 0%, #efe9dc 100%);
+  background-size: 16px 16px, 100% 100%;
+}
+
+.apple-login-page[data-view-theme='ink'] .aurora-ribbon,
+.apple-login-page[data-view-theme='ink'] .card-glow-ring {
+  opacity: 0 !important;
+}
+
+.apple-login-page[data-view-theme='ink'] .liquid-card {
+  border-radius: 10px;
+  background: #fcfaf4;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(36, 33, 29, 0.16);
+  box-shadow:
+    inset 0 0 0 5px #fcfaf4,
+    inset 0 0 0 6px rgba(36, 33, 29, 0.07),
+    0 20px 48px -18px rgba(28, 25, 23, 0.18);
+}
+
+.apple-login-page[data-view-theme='ink'] .ai-orb-core {
+  border-radius: 7px;
+  background: #b93a2b;
+  font-family: var(--font-display);
+  box-shadow:
+    inset 0 0 0 2px rgba(252, 250, 244, 0.5),
+    0 6px 16px -4px rgba(185, 58, 43, 0.32);
+}
+
+.apple-login-page[data-view-theme='ink'] .ring-a {
+  opacity: 0.22;
+}
+
+.apple-login-page[data-view-theme='ink'] .brand-orb-header h1 {
+  font-family: var(--font-display);
+  font-size: 23px;
+  letter-spacing: 0.01em;
+}
+
+.apple-login-page[data-view-theme='ink'] .segmented-control {
+  border-radius: 8px;
+}
+
+.apple-login-page[data-view-theme='ink'] .segmented-thumb {
+  border-radius: 5px;
+}
+
+.apple-login-page[data-view-theme='ink'] .apple-submit-btn {
+  border-radius: 7px;
+  background: #1c1917;
+  box-shadow: 0 6px 16px -4px rgba(28, 25, 23, 0.26);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .apple-login-page[data-view-theme='ink'] .apple-submit-btn:hover {
+    background: #b93a2b;
+    filter: none;
+    box-shadow: 0 8px 20px -4px rgba(185, 58, 43, 0.32);
+  }
+}
+
+.apple-login-page[data-view-theme='ink'] .capability-dock,
+.apple-login-page[data-view-theme='ink'] .dynamic-island {
+  border-radius: 8px;
+  background: #fcfaf4;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.apple-login-page[data-view-theme='ink'] .dock-pill {
+  border-radius: 6px;
+}
+
+/* 「克劳德暖笺 · Claude」登录页：静谧暖白极简人文风格 */
+.apple-login-page[data-view-theme='claude'] {
+  background: #f6f5f0;
+}
+
+.apple-login-page[data-view-theme='claude'] .aurora-ribbon,
+.apple-login-page[data-view-theme='claude'] .card-glow-ring {
+  opacity: 0 !important;
+}
+
+.apple-login-page[data-view-theme='claude'] .liquid-card {
+  border-radius: 22px;
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(31, 30, 29, 0.1);
+  box-shadow:
+    0 2px 6px rgba(31, 30, 29, 0.04),
+    0 22px 54px -20px rgba(31, 30, 29, 0.12);
+}
+
+.apple-login-page[data-view-theme='claude'] .ai-orb-core {
+  border-radius: 14px;
+  background: #c96442;
+  font-family: var(--font-display);
+  box-shadow: 0 8px 18px -6px rgba(201, 100, 66, 0.38);
+}
+
+.apple-login-page[data-view-theme='claude'] .ring-a {
+  opacity: 0.18;
+}
+
+.apple-login-page[data-view-theme='claude'] .brand-orb-header h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 24px;
+}
+
+.apple-login-page[data-view-theme='claude'] .apple-submit-btn {
+  background: #c96442;
+  box-shadow: 0 4px 12px -2px rgba(201, 100, 66, 0.32);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .apple-login-page[data-view-theme='claude'] .apple-submit-btn:hover {
+    background: #b85838;
+    filter: none;
+    box-shadow: 0 8px 18px -4px rgba(201, 100, 66, 0.36);
+  }
+}
+
+.apple-login-page[data-view-theme='claude'] .capability-dock,
+.apple-login-page[data-view-theme='claude'] .dynamic-island {
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: rgba(31, 30, 29, 0.1);
 }
 </style>

@@ -3,8 +3,10 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
+import { Delete, EditPen } from '@element-plus/icons-vue'
 import { getCurrentUserId } from '@/utils/agent'
 import { renderMarkdown } from '@/utils/markdown'
+import { currentTheme } from '@/utils/theme'
 import { getAgentDetail, getAgentPage, type AgentListVO } from '@/api/agent'
 import {
   createConversation,
@@ -801,7 +803,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="conversation-page">
+  <div class="conversation-page" :data-view-theme="currentTheme">
     <!-- 左侧会话列表 -->
     <aside class="conversation-sidebar">
       <div class="sidebar-top">
@@ -872,27 +874,36 @@ onMounted(() => {
               :class="{ active: conv.id === activeId }"
               @click="handleSelectConversation(conv.id)"
             >
-              <div class="conv-item-main">
-                <div class="conv-item-title">{{ conv.title || '未命名会话' }}</div>
-                <div class="conv-item-meta">
-                  <el-tag :type="conv.status === 1 ? 'success' : 'info'" size="small">
-                    {{ conv.status === 1 ? '进行中' : '已结束' }}
-                  </el-tag>
-                  <span>{{ formatTime(conv.updatedAt || conv.createdAt) }}</span>
+              <div class="conv-item-head">
+                <div class="conv-item-title" :title="conv.title || '未命名会话'">
+                  {{ conv.title || '未命名会话' }}
+                </div>
+                <div class="conv-item-actions" @click.stop>
+                  <button
+                    type="button"
+                    class="conv-action-btn"
+                    title="重命名会话"
+                    aria-label="重命名会话"
+                    @click="openRenameDialog(conv.id, conv.title)"
+                  >
+                    <el-icon><EditPen /></el-icon>
+                  </button>
+                  <button
+                    type="button"
+                    class="conv-action-btn danger"
+                    title="删除会话"
+                    aria-label="删除会话"
+                    @click="handleDelete(conv.id)"
+                  >
+                    <el-icon><Delete /></el-icon>
+                  </button>
                 </div>
               </div>
-              <div class="conv-item-actions" @click.stop>
-                <el-button
-                  text
-                  size="small"
-                  type="primary"
-                  @click="openRenameDialog(conv.id, conv.title)"
-                >
-                  重命名
-                </el-button>
-                <el-button text size="small" type="danger" @click="handleDelete(conv.id)">
-                  删除
-                </el-button>
+              <div class="conv-item-meta">
+                <el-tag :type="conv.status === 1 ? 'success' : 'info'" size="small" class="conv-status-tag">
+                  {{ conv.status === 1 ? '进行中' : '已结束' }}
+                </el-tag>
+                <span class="conv-time">{{ formatTime(conv.updatedAt || conv.createdAt) }}</span>
               </div>
             </div>
           </div>
@@ -1287,7 +1298,9 @@ onMounted(() => {
 
 <style scoped>
 .conversation-page {
+  position: relative;
   display: flex;
+  width: 100%;
   height: calc(100vh - 24px);
   min-height: 580px;
   background: var(--surface-card);
@@ -1302,8 +1315,9 @@ onMounted(() => {
 }
 
 .conversation-sidebar {
-  width: 286px;
-  min-width: 256px;
+  width: 270px;
+  min-width: 248px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--divider-soft);
@@ -1436,10 +1450,9 @@ onMounted(() => {
 .conv-item {
   position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 9px 11px 9px 12px;
   margin-bottom: 4px;
   border-radius: 12px;
   border: 1px solid transparent;
@@ -1477,13 +1490,19 @@ onMounted(() => {
   border-color: var(--brand-border);
 }
 
-.conv-item-main {
-  flex: 1;
+.conv-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
   min-width: 0;
 }
 
 .conv-item-title {
-  font-size: 14px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-primary);
   line-height: 1.45;
@@ -1497,26 +1516,74 @@ onMounted(() => {
   font-weight: 600;
 }
 
+.conv-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .conv-item:not(:hover):not(.active) .conv-item-actions {
+    display: none;
+  }
+}
+
+.conv-action-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .conv-action-btn:hover {
+    background: var(--surface-card-strong);
+    color: var(--brand);
+  }
+
+  .conv-action-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+  }
+}
+
+.conv-action-btn:active {
+  transform: scale(0.92);
+}
+
 .conv-item-meta {
-  margin-top: 4px;
-  font-size: 12px;
+  width: 100%;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--app-muted);
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
-.conv-item-actions {
-  display: flex;
-  align-items: center;
-  opacity: 0;
-  transition: opacity var(--duration-fast) ease;
+.conv-status-tag {
+  flex-shrink: 0;
 }
 
-.conv-item:hover .conv-item-actions,
-.conv-item.active .conv-item-actions {
-  opacity: 1;
+.conv-time {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar-footer {
@@ -1627,12 +1694,30 @@ onMounted(() => {
 }
 
 .conversation-inspector {
-  width: 348px;
-  min-width: 308px;
+  width: 320px;
+  min-width: 288px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--divider-soft);
   background: var(--surface-pane);
+}
+
+/* 中等及笔记本屏幕下，工具/Skill 面板以右侧浮层抽屉展开，绝不挤压主对话区宽度 */
+@media (max-width: 1520px) {
+  .conversation-inspector {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(360px, 86vw);
+    min-width: 0;
+    z-index: 25;
+    background: var(--surface-dialog);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    box-shadow: -14px 0 36px -12px rgba(15, 23, 42, 0.22);
+  }
 }
 
 .inspector-header {
@@ -1868,14 +1953,13 @@ onMounted(() => {
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 24px 24px 16px;
+  padding: 20px 24px 14px;
   background: var(--surface-subtle);
 }
 
 .chat-messages-inner {
-  max-width: 820px;
+  width: 100%;
   min-height: 100%;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
 }
@@ -2102,8 +2186,7 @@ onMounted(() => {
 }
 
 .chat-composer {
-  max-width: 820px;
-  margin: 0 auto;
+  width: 100%;
   padding: 10px 12px 10px 14px;
   border-radius: 18px;
   background: var(--surface-card-strong);
@@ -2168,5 +2251,156 @@ onMounted(() => {
   .suggestion-card:active {
     transform: none;
   }
+}
+
+/* 「宣纸墨韵」对话工作台书信排版细节 */
+.conversation-page[data-view-theme='ink'] .chat-title,
+.conversation-page[data-view-theme='ink'] .empty-agent-name {
+  font-family: var(--font-display);
+}
+
+.conversation-page[data-view-theme='ink'] .empty-icon.active {
+  border-radius: 8px;
+  background: #b93a2b;
+  font-family: var(--font-display);
+  box-shadow:
+    inset 0 0 0 2px rgba(252, 250, 244, 0.45),
+    0 6px 18px -4px rgba(185, 58, 43, 0.3);
+}
+
+.conversation-page[data-view-theme='ink'] .msg-avatar {
+  border-radius: 6px;
+  font-family: var(--font-display);
+}
+
+.conversation-page[data-view-theme='ink'] .msg-row.user .msg-bubble {
+  border-radius: 8px 2px 8px 8px;
+  background: #1c1917;
+  color: #fcfaf4;
+  box-shadow: 0 3px 10px -2px rgba(28, 25, 23, 0.18);
+}
+
+.conversation-page[data-view-theme='ink'] .msg-row.assistant .msg-bubble {
+  border-radius: 2px 8px 8px 8px;
+  background: #fffdf8;
+  border: 1px solid rgba(36, 33, 29, 0.14);
+  border-left: 2.5px solid rgba(185, 58, 43, 0.62);
+  box-shadow: 0 2px 8px rgba(28, 25, 23, 0.05);
+}
+
+.conversation-page[data-view-theme='ink'] .chat-composer {
+  border-radius: 10px;
+  background: #fffdf8;
+  border: 1px solid rgba(36, 33, 29, 0.18);
+}
+
+.conversation-page[data-view-theme='ink'] .suggestion-card {
+  border-radius: 6px;
+  background: #fcfaf4;
+}
+
+/* 「克劳德暖笺 · Claude.ai」标志性衬线阅读对话布局 */
+.conversation-page[data-view-theme='claude'] {
+  background: #faf9f5;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(31, 30, 29, 0.09);
+  box-shadow: 0 2px 10px rgba(31, 30, 29, 0.04);
+}
+
+.conversation-page[data-view-theme='claude'] .conversation-sidebar,
+.conversation-page[data-view-theme='claude'] .conversation-inspector {
+  background: #f3f1e9;
+}
+
+.conversation-page[data-view-theme='claude'] .sidebar-top,
+.conversation-page[data-view-theme='claude'] .sidebar-footer,
+.conversation-page[data-view-theme='claude'] .chat-header,
+.conversation-page[data-view-theme='claude'] .inspector-header {
+  background: #faf9f5;
+}
+
+.conversation-page[data-view-theme='claude'] .chat-title,
+.conversation-page[data-view-theme='claude'] .empty-agent-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.conversation-page[data-view-theme='claude'] .empty-agent-name {
+  font-size: 24px;
+}
+
+.conversation-page[data-view-theme='claude'] .empty-icon.active {
+  background: #c96442;
+  font-family: var(--font-display);
+  box-shadow: 0 8px 20px -6px rgba(201, 100, 66, 0.35);
+}
+
+.conversation-page[data-view-theme='claude'] .chat-messages,
+.conversation-page[data-view-theme='claude'] .chat-input-area {
+  background: #faf9f5;
+}
+
+/* 用户消息：Claude 招牌暖石柔胶囊（深炭字，不抢阅读焦点） */
+.conversation-page[data-view-theme='claude'] .msg-avatar.user {
+  background: #2f2d2a;
+  box-shadow: none;
+}
+
+.conversation-page[data-view-theme='claude'] .msg-avatar.assistant {
+  background: #c96442;
+  font-family: var(--font-display);
+  box-shadow: none;
+}
+
+.conversation-page[data-view-theme='claude'] .msg-row.user .msg-bubble {
+  background: #eae8df;
+  color: #1f1e1d;
+  border: 1px solid rgba(31, 30, 29, 0.06);
+  border-radius: 18px 4px 18px 18px;
+  box-shadow: none;
+}
+
+/* AI 回复：克劳德暖白纸笺样式，饱满清晰且保持文学衬线阅读感 */
+.conversation-page[data-view-theme='claude'] .msg-row.assistant .msg-body {
+  max-width: 86%;
+}
+
+.conversation-page[data-view-theme='claude'] .msg-row.assistant .msg-bubble {
+  background: #ffffff;
+  border: 1px solid rgba(31, 30, 29, 0.08);
+  box-shadow: 0 1px 3px rgba(31, 30, 29, 0.04);
+  padding: 13px 18px;
+  border-radius: 4px 16px 16px 16px;
+}
+
+@media (max-width: 1520px) {
+  .conversation-page[data-view-theme='claude'] .conversation-inspector {
+    background: #faf9f5;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Claude 招牌悬浮大圆角纯白输入框 */
+.conversation-page[data-view-theme='claude'] .chat-composer {
+  border-radius: 22px;
+  padding: 12px 14px 10px 18px;
+  background: #ffffff;
+  border: 1px solid rgba(31, 30, 29, 0.13);
+  box-shadow: 0 6px 24px -8px rgba(31, 30, 29, 0.09);
+}
+
+.conversation-page[data-view-theme='claude'] .chat-composer:focus-within {
+  border-color: rgba(201, 100, 66, 0.5);
+  box-shadow:
+    0 0 0 3px rgba(201, 100, 66, 0.12),
+    0 8px 26px -8px rgba(31, 30, 29, 0.1);
+}
+
+.conversation-page[data-view-theme='claude'] .suggestion-card {
+  background: #ffffff;
+  border-color: rgba(31, 30, 29, 0.1);
+  border-radius: 14px;
 }
 </style>
