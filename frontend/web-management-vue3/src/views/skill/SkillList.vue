@@ -147,6 +147,7 @@
           <template #default="{ row }">
             <div class="name-cell">
               <span class="name-text" :title="row.name">{{ row.name || '未命名 Skill' }}</span>
+            </div>
           </template>
         </el-table-column>
 
